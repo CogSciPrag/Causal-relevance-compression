@@ -53,6 +53,59 @@ scale_colour_discrete <- function(...) {
 scale_fill_discrete <- function(...) {
   scale_fill_manual(..., values = project_colors)
 }
+
+
+### Probability helper functions
+
+prob_table <- function(row_name, row_values, col_name, col_values, probs) {
+  dn <- setNames(list(row_values, col_values), c(row_name, col_name))
+  prop.table(as.table(matrix(
+    probs,
+    nrow = length(row_values),
+    byrow = TRUE,
+    dimnames = dn
+  )))
+}
+
+complement <- function(prob_table, x) {
+  if (all(x %in% rownames(prob_table))) {
+    setdiff(rownames(prob_table), x)
+  } else if (all(x %in% colnames(prob_table))) {
+    setdiff(colnames(prob_table), x)
+  } else {
+    NULL
+  }
+}
+
+joint_prob <- function(prob_table, x, y) {
+  if (all(x %in% rownames(prob_table)) && all(y %in% colnames(prob_table))) {
+    sum(prob_table[x, y])
+  } else if (
+    all(y %in% rownames(prob_table)) && all(x %in% colnames(prob_table))
+  ) {
+    sum(prob_table[y, x])
+  } else {
+    NULL
+  }
+}
+
+marginal_prob <- function(prob_table, x) {
+  if (all(x %in% rownames(prob_table))) {
+    sum(margin.table(prob_table, 1)[x])
+  } else if (all(x %in% colnames(prob_table))) {
+    sum(margin.table(prob_table, 2)[x])
+  } else {
+    NULL
+  }
+}
+
+cond_prob <- function(prob_table, event, given) {
+  joint <- joint_prob(prob_table, event, given)
+  if (is.null(joint)) {
+    return(NULL)
+  }
+  joint / marginal_prob(prob_table, given)
+}
 ```
 
 
@@ -66,25 +119,34 @@ where $S$ is a sentence in context $C$.
 Causal mutual information is defined as:
 $$cMI (X,Y) = \sum_{x,y}q(x)p(y\mid do(x))\log_2\frac{p(y\mid do(x))}{p(y)}$$
 
-Kinney and Lombrozo (2024) assume that all variables are intervened on, and as such the intervention prior is flat. The effect $Y$ is binary, e.g. blue wings/not blue wings. For the sake of generality let $Y=\{0,1\}$. We can then write:
+Kinney and Lombrozo (2024) assume that all variables are intervened on, and as such the intervention prior is flat.
 
-$$cMI (X,Y) = \frac{1}{|X|} \left(\sum_{x}p(Y=1\mid do(x))\log_2\frac{p(Y=1\mid do(x))}{p(Y=1)} +\sum_{x}p(Y=0\mid do(x))\log_2\frac{p(Y=0\mid do(x))}{p(Y=0)} \right),$$
-
-which corresponds to how `cMI` is calculated in the code below and closely mirrors the computation shown in Kinney and Lombrozo (2024).
 ```{r cMI}
 #| code-fold: false
 cMI <- function(probs, grouping) {
-  grouped_probs <- sapply(split(probs, grouping), mean)
+  p_y1_do_x <- sapply(split(probs, grouping), mean)
 
-  probs1 <- grouped_probs # probabilities that, e.g. Bricofly will develop blue wings
-  probs0 <- 1 - grouped_probs # probabilities that, e.g. Bricofly will **not** develop blue wings
+  x_values <- names(p_y1_do_x)
+  y_values <- c("Y=1", "Y=0")
 
-  q_c <- 1 / length(probs1) #q(c) is simply a constant, since q is a uniform probability distribution
+  # q is uniform, so prop.table() just divides every cell by |X|
+  tab <- prob_table(
+    "X",
+    x_values,
+    "Y",
+    y_values,
+    as.vector(rbind(p_y1_do_x, 1 - p_y1_do_x))
+  )
 
-  p1 <- 1 / length(probs1) * sum(probs1) # P(E=1)
-  p0 <- 1 / length(probs0) * sum(probs0) # P(E=0)
+  q_c <- 1 / length(x_values) # q(c) is a constant, since q is uniform
 
-  q_c * (sum(probs1 * log2(probs1 / p1)) + sum(probs0 * log2(probs0 / p0)))
+  sum(sapply(x_values, function(x) {
+    sum(sapply(y_values, function(y) {
+      q_c *
+        cond_prob(tab, y, x) *
+        log2(cond_prob(tab, y, x) / marginal_prob(tab, y))
+    }))
+  }))
 }
 ```
 
@@ -174,9 +236,54 @@ KL_CS(c(.85, .7, .01, .01), c(1, 2, 1, 1)) |> round(2)
 
 $CS_{MF}$ combines the two representations and so for $S_{high}$, with a probabilistic weight $p$ and we get:
 
-$$CS(C,S_{high}) = p \: cMI(\{\{x_1\},\{x_2\},\{x_3\},\{x_4\}\}, Y) + (1-p) \: cMI(\{\{x_1\},\{x_2,x_3,x_4\}\}, Y).$$
+$$CS(C,S_{high}) = p \cdot cMI(\{\{x_1\},\{x_2\},\{x_3\},\{x_4\}\}, Y) + (1-p) \cdot cMI(\{\{x_1\},\{x_2,x_3,x_4\}\}, Y).$$
 
-# Note on causal selection models from causal cognition literature
+# Pointwise mutual information
+
+Causal mutual information measures have an issue in that the score given to 'X causes Y' and 'X causes not-Y' is equal. Michael proposed trying out pointwise mutual information.
+
+```{r PMI}
+PMI <- function(prob_table, x, y) {
+  log(cond_prob(prob_table, y, x) / marginal_prob(prob_table, y))
+}
+
+test_probs_85 <- prob_table(
+  'X',
+  c('X=1', 'X=2', 'X=3', 'X=4'),
+  'Y',
+  c('Y=1', 'Y=0'),
+  c(
+    .85,
+    1 - .85,
+    .7,
+    1 - .7,
+    .01,
+    1 - .01,
+    .01,
+    1 - .01
+  )
+)
+test_probs_85
+# MF_CS(c(.85, .7, .01, .01), list(c(1, 2, 2, 2), c(1, 2, 3, 4)), c(.1, .9))
+```
+
+$$PMI(\text{`X causes Y'}) = \log \frac{P(Y=1 \mid X=1)}{P(Y=1)}$$
+
+```{r}
+#| code-fold: false
+PMI(test_probs_85, 'X=1', 'Y=1')
+```
+$$PMI(\text{`X causes not-Y'}) = \log \frac{P(Y=0 \mid X=1)}{P(Y=0)}$$
+
+
+```{r}
+#| code-fold: false
+PMI(test_probs_85, 'X=1', 'Y=0')
+```
+
+
+
+# NOTE: causal selection models from causal cognition literature
 
 NSM and CESM are both worked out for the same kind of causal model: an unsheilded collider where the relationship between cause and effect is deterministic and cause variables have probabilistic priors.
 Our goal is to use these measures generally to assign a causal relevance value to a pair of cause and effect. For the vignettes in Kinney and Lombrozo (2024), we specifically have two situations. The model for proportionality is a simple chain with singular cause and effect variables. For stability, the model has two causes modelled separately; however, the causal claims made in this case are regarding either two values of a singular cause (proportionality) or TODO (stability).
@@ -187,7 +294,6 @@ The probability with which each tank condition comes about was not specified; th
 
 
 # Necessity-sufficiency models
-
 
 ## Probability of necessity and sufficiency (PNS) (Pearl, 2009)
 
@@ -404,6 +510,39 @@ $$0.675 \leq PNS(w,b) \leq 0.775$$
 ```
 ---
 
+
+
+
+```{r}
+#| code-fold: false
+
+PNS_bounding <- function(prob_table, x, y) {
+  not_x <- complement(prob_table, x)
+  not_y <- complement(prob_table, y)
+
+  lower_bound <- max(
+    0,
+    cond_prob(prob_table, y, x) -
+      cond_prob(prob_table, y, complement(prob_table, x))
+  )
+  upper_bound <- min(
+    cond_prob(prob_table, y, x),
+    cond_prob(prob_table, not_y, not_x)
+  )
+  c(lower_bound, upper_bound)
+}
+
+test_probs_85
+PNS_bounding(test_probs_85, 'X=1', 'Y=1')
+PNS_bounding(test_probs_85, 'X=2', 'Y=1')
+# TODO: double check the lower bound value for compressed
+PNS_bounding(test_probs_85, c('X=1', 'X=2'), 'Y=1')
+```
+
+
+
+
+
 **To calculate a point value for PNS, we would need to additionally assume *monotonicity* (Def. 9.2.13) of variable B relative to variable TC.**
 
 With both the assumption of exogeneity of TC and monotonicity of B relative to TC, we would be able to calculate, using Thm. 9.2.14:
@@ -421,24 +560,19 @@ The measure of actual causal strength suggested by Icard et al (2007) combines *
 - Necessity: If C were not to occur, E would also not occur.
 - Sufficiency: If C were to occur, E would also occur.
 
+X
+
 - Actual Necessity: If C had not occurred, E also would not have
 occured.
 - Robust Sufficiency: Given that C occurred, E would have occurred
 even if background conditions had been slightly different.
 
-**Actual necessity**
-
-To determine actual necessity of X=x for Y=y, we determine an active path from X to Y and freeze all other variables ($\vec{Z}$) to concrete values $\vec{z}$ and then we get $p(Y\neq y \mid do(X\neq x, \vec{Z}=\vec{Z}))$.
-
-Since we have a simple chain $X\rightarrow Y$, we have no other variables in the model and so actual necessity is simply:
-
+**Actual necessity**\
+To determine actual necessity of X=x for Y=y, we determine an active path from X to Y and freeze all other variables ($\vec{Z}$) to concrete values $\vec{z}$ and then we get $p(Y\neq y \mid do(X\neq x, \vec{Z}=\vec{Z}))$. Since we have a simple chain $X\rightarrow Y$, we have no other variables in the model and so actual necessity is simply:
 $$P^{v}_{X\neq x}(Y\neq y) = P(Y\neq y \mid do(X\neq x)) = P(Y\neq y \mid X\neq x)$$
 
-**Robust sufficiency**
-Icard et al. (2007) mention that a particular proposal would be to intervene on X, resample all other variables and then determine whether Y has the value in question.
-
-Since we have no other variables to resample, we simply get:
-
+**Robust sufficiency**\
+Icard et al. (2007) mention that a particular proposal would be to intervene on X, resample all other variables and then determine whether Y has the value in question. Since we have no other variables to resample, we simply get:
 $$P^{\sigma}_{X=x}(Y=y) = P(Y=y\mid do(X=x)) = P(Y=y\mid X=x)$$
 
 Icard et al.'s measure of actual causal strength is then defined via a sampling algorithm which converges (as the number of samples approaches infinity) to:
@@ -451,10 +585,12 @@ $$\kappa_{P}(X,Y)= P(X=0)P^{v}_{X=0}(Y=0) + P(X=1)P^{\sigma}_{X=1}(Y=1)$$
 Back to the vignette in KL:
 
 
+**!!! NOTE: all these can be simplified like this: $\kappa_{P}(wd,b) = P(b',wd')+P(b,wd)$, I just didn't notice at first.**
+
 For $C_{high}$ with $x=85$ we get:
 
 $$\begin{align*}
-\kappa_{P}(wh,b) &= P(wh')P(b'\mid x') + P(wh)P(b\mid wh)=\\
+\kappa_{P}(wh,b) &= P(wh')P(b'\mid wh') + P(wh)P(b\mid wh)=\\
 &= (1-P(wh))\frac{\sum_{x\in TC\setminus wh}P(b',x)}{\sum_{x\in TC\setminus wh}P(x)} + P(wh)\frac{P(wh,b)}{P(wh)}=\\
 &= (1-P(wh))\frac{\sum_{x\in TC\setminus wh}P(b',x)}{\sum_{x\in TC\setminus wh}P(x)} + P(wh,b) =\\
 &= (1-0.25) \left(\frac{0.075+0.2475+0.2475}{0.25+0.25+0.25}\right) + 0.2125 =  0.7825
@@ -463,7 +599,7 @@ $$\begin{align*}
 For $C_{low}$ with $x = 85$ we get:
 
 $$\begin{align*}
-\kappa_{P}(wd,b) &= P(wd')P(b'\mid x') + P(wd)P(b\mid wd)=\\
+\kappa_{P}(wd,b) &= P(wd')P(b'\mid wd') + P(wd)P(b\mid wd)=\\
 &= (1-P(wd))\frac{\sum_{x\in TC\setminus wd}P(b',x)}{\sum_{x\in TC\setminus wd}P(x)} + P(wd)\frac{P(wd,b)}{P(wd)}=\\
 &= (1-P(wd))\frac{\sum_{x\in TC\setminus wd}P(b',x)}{\sum_{x\in TC\setminus wd}P(x)} + P(wd,b) =\\
 &= (1-0.25) \left(\frac{0.0375+0.2475+0.2475}{0.25+0.25+0.25}\right) + 0.175 = 0.7075
@@ -472,7 +608,7 @@ $$\begin{align*}
 Finally, for $C_{comp}$ we get:
 
 $$\begin{align*}
-\kappa_{P}(w,b) &= P(w')P(b'\mid x') + P(w)P(b\mid w)=\\
+\kappa_{P}(w,b) &= P(w')P(b'\mid w') + P(w)P(b\mid w)=\\
 &= (1-P(w))\frac{\sum_{x\in TC\setminus w}P(b',x)}{\sum_{x\in TC\setminus w}P(x)} + P(w)\frac{P(w,b)}{P(w)}=\\
 &= (1-P(w))\frac{\sum_{x\in TC\setminus w}P(b',x)}{\sum_{x\in TC\setminus w}P(x)} + P(w,b) =\\
 &= (1-0.5) \left(\frac{0.495}{0.5}\right) + 0.3875 = 0.8825
@@ -497,9 +633,30 @@ $$\begin{align*}
 ```
 
 
+```{r}
+#| code-fold: false
+
+NSM <- function(prob_table, x, y) {
+  not_x <- complement(prob_table, x)
+  not_y <- complement(prob_table, y)
+
+  joint_prob(prob_table, not_x, not_y) + joint_prob(prob_table, x, y)
+}
+
+test_probs_85
+NSM(test_probs_85, 'X=1', 'Y=1')
+NSM(test_probs_85, 'X=2', 'Y=1')
+NSM(test_probs_85, c('X=1', 'X=2'), 'Y=1')
+```
+
 **NOTE: everything for PNS and NSM so far is one_vs_rest. The ordering we see here with $\kappa_{P}$ corresponds to that of $CS_{KL}$ with one_vs_rest.**
+
+- **TODO:** check whether I have the prior working correctly for different groupings in the CMI function
 - **TODO**: figure out whether we can also do `finest`
 - in either case, the measure would not be a mixture --- we can only work with one granularity at a time. I expected therefore that the fit will be worse than CS_{MF}.
+
+$$\kappa = P(wh)P(b\mid wh) + P(wh')\sum_{i \in G'} \frac{1}{3} P(b'\mid c_i)
+= 0.425 + \tfrac12\cdot\tfrac{0.3 + 0.99 + 0.99}{3} = 0.425 + 0.38 = 0.805$$
 
 # Counterfactual effect size model (CESM) (Quillien & Lucas, 2024)
 
@@ -507,6 +664,8 @@ $$\begin{align*}
 If we, as in the previous measures, assume no-confounding, we can use correlation here.
 
 We could do a calculate straight or take a sampling approach.
+
+
 
 # Comparison: Kinney and Lombrozo (2024)
 
@@ -684,6 +843,57 @@ KLexp1 <- KLexp1_long |>
   )
 
 
+exp1_probs_70 <- prob_table(
+  'TC',
+  c('wh', 'wd', 'ch', 'cd'),
+  'B',
+  c('b', 'not b'),
+  c(
+    .7,
+    1 - .7,
+    .7,
+    1 - .7,
+    .01,
+    1 - .01,
+    .01,
+    1 - .01
+  )
+)
+
+exp1_probs_85 <- prob_table(
+  'TC',
+  c('wh', 'wd', 'ch', 'cd'),
+  'B',
+  c('b', 'not b'),
+  c(
+    .85,
+    1 - .85,
+    .7,
+    1 - .7,
+    .01,
+    1 - .01,
+    .01,
+    1 - .01
+  )
+)
+
+exp1_probs_98 <- prob_table(
+  'TC',
+  c('wh', 'wd', 'ch', 'cd'),
+  'B',
+  c('b', 'not b'),
+  c(
+    .98,
+    1 - .98,
+    .7,
+    1 - .7,
+    .01,
+    1 - .01,
+    .01,
+    1 - .01
+  )
+)
+
 high_vs_rest <- c(1, 2, 2, 2)
 low_vs_rest <- c(2, 1, 2, 2)
 
@@ -718,6 +928,44 @@ KLexp1 <- KLexp1 |>
         stop("unexpected claim_kind: ", k)
       )
       MF_CS(c(x / 100, .7, .01, .01), grouping_list, MF_weights)
+    }),
+    PMI = map2_dbl(x_val, as.character(claim_kind), \(x, k) {
+      tab <- switch(
+        as.character(x),
+        "70" = exp1_probs_70,
+        "85" = exp1_probs_85,
+        "98" = exp1_probs_98,
+        stop("unexpected x_val: ", x)
+      )
+
+      TC_value <- switch(
+        k,
+        Comp = c("wh", "wd"),
+        High = "wh",
+        Low = "wd",
+        stop("unexpected claim_kind: ", k)
+      )
+
+      PMI(tab, TC_value, "b")
+    }),
+    NSM = map2_dbl(x_val, as.character(claim_kind), \(x, k) {
+      tab <- switch(
+        as.character(x),
+        "70" = exp1_probs_70,
+        "85" = exp1_probs_85,
+        "98" = exp1_probs_98,
+        stop("unexpected x_val: ", x)
+      )
+
+      TC_value <- switch(
+        k,
+        Comp = c("wh", "wd"),
+        High = "wh",
+        Low = "wd",
+        stop("unexpected claim_kind: ", k)
+      )
+
+      NSM(tab, TC_value, "b")
     })
   )
 
@@ -847,9 +1095,49 @@ MF_plot <- KLexp1 |>
   ) +
   theme_minimal()
 
+PMI_plot <- KLexp1 |>
+  ggplot(aes(x = factor(x_val), y = PMI, fill = claim_kind)) +
+  stat_summary(
+    fun = mean,
+    geom = "col",
+    width = 0.6,
+    position = position_dodge(width = 0.7)
+  ) +
+  # scale_y_continuous(breaks = 0:3) +
+  # coord_cartesian(ylim = c(0, 3)) +
+  labs(
+    x = "x (corresponds to loss level)",
+    y = "CS",
+    fill = "Causal claim kind",
+    title = "PMI"
+  ) +
+  theme_minimal()
+
+
+NSM_plot <- KLexp1 |>
+  ggplot(aes(x = factor(x_val), y = NSM, fill = claim_kind)) +
+  stat_summary(
+    fun = mean,
+    geom = "col",
+    width = 0.6,
+    position = position_dodge(width = 0.7)
+  ) +
+  # scale_y_continuous(breaks = 0:3) +
+  # coord_cartesian(ylim = c(0, 3)) +
+  labs(
+    x = "x (corresponds to loss level)",
+    y = "CS",
+    fill = "Causal claim kind",
+    title = "NSM"
+  ) +
+  theme_minimal()
+
+
 (KL_finest_plot /
   KL_one_vs_rest_plot /
-  MF_plot) +
+  MF_plot /
+  PMI_plot /
+  NSM_plot) +
   plot_layout(guides = "collect") &
   theme(legend.position = "bottom")
 ```
@@ -1604,7 +1892,11 @@ exp2_loos_no_low
 
 ```{r}
 KLexp1data |>
-  ggplot(aes(x = claim_kind, y = participant_response, fill = compression_kind)) +
+  ggplot(aes(
+    x = claim_kind,
+    y = participant_response,
+    fill = compression_kind
+  )) +
   stat_summary(
     fun = mean,
     geom = "col",
@@ -1650,12 +1942,15 @@ KLexp1dataLong |>
     position = position_dodge(width = 0.7)
   ) +
   theme_minimal()
-
 ```
 
 ```{r}
 KLexp2data |>
-  ggplot(aes(x = claim_kind, y = participant_response, fill = compression_kind)) +
+  ggplot(aes(
+    x = claim_kind,
+    y = participant_response,
+    fill = compression_kind
+  )) +
   stat_summary(
     fun = mean,
     geom = "col",
