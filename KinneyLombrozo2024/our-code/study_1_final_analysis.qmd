@@ -1,0 +1,376 @@
+---
+title: "Code for Experiment 1"
+subtitle: "Building Compressed Causal Models of the World"
+format:
+  html:
+    embed-resources: true
+    toc: true
+execute:
+  warning: false
+  message: false
+---
+
+This document contains the R code used to analyze the data collected during
+Experiment 1 of the paper "Building Compressed Causal Models of the World."
+It is a direct translation of the original Python/rpy2 notebook. Because the
+mixed ANOVAs already used the R package `afex` (via rpy2), no Python
+dependency remains.
+
+Required packages: `tidyverse`, `afex`, `emmeans`.
+
+```{r setup}
+library(tidyverse)
+library(afex)
+
+# Uncomment to install missing packages on first run:
+# install.packages(setdiff(c("tidyverse", "afex", "emmeans"),
+#                          rownames(installed.packages())))
+```
+
+## Data import and cleaning
+
+The following block imports and cleans the data in the file
+`study_1_data.csv`. Be sure that this file is saved in the same folder as
+this document.
+
+All columns are read as character strings (as in the original notebook,
+where the two Qualtrics label rows forced string dtypes); numeric
+conversion happens later, exactly where the original called `int()`.
+
+```{r import}
+# Quarto resolves relative paths from the folder containing this .qmd file.
+# Look for the data file in the usual candidate locations.
+candidates <- c("study_1_data.csv",              # same folder as this file
+                "../Data/study_1_data.csv",      # repo layout: Code/ and Data/
+                "Data/study_1_data.csv")
+data_path <- candidates[file.exists(candidates)][1]
+if (is.na(data_path)) stop("study_1_data.csv not found; edit `candidates`.")
+
+raw <- read_csv(data_path,
+                col_types = cols(.default = col_character()))
+
+# Drop the two Qualtrics label rows (question text and ImportId).
+data <- raw |> slice(-(1:2))
+
+# Keep only participants who passed the comprehension check for their
+# vignette. (%in% treats NA as a non-match, mirroring the original logic.)
+#
+# NOTE — bug fix: the original notebook looped over `range(2, len(data))`
+# AFTER dropping two rows, so the final two participants in the file were
+# never checked and were retained regardless of their comprehension-check
+# answers. Here every participant is checked. If those last two rows
+# happened to fail the check, sample sizes will differ slightly from the
+# original output.
+data <- data |>
+  filter(D_CompCheck %in% "Drol" |
+         B_CompCheck %in% "Bricofly" |
+         C_CompCheck %in% "Chapagite")
+
+# Remove all data from participants who rated any of the poor ("Bad")
+# causal claims positively (i.e., gave a rating of 0, 1, 2, or 3).
+# This replaces the original notebook's 54 near-identical filtering loops.
+# As in the original, missing values do not trigger exclusion.
+bad_cols <- grep("^[BCD]_(Prop|Stab)(Comp|High|Low)Bad(70|85|98)_1$",
+                 names(data), value = TRUE)
+stopifnot(length(bad_cols) == 54)
+
+data <- data |>
+  filter(!if_any(all_of(bad_cols), \(x) x %in% c("0", "1", "2", "3"))) |>
+  mutate(pid = row_number())
+
+nrow(data)
+```
+
+## Loss function
+
+The following block defines the loss function: the difference in conditional
+mutual information between the non-compressed and compressed causal
+representations. `kl()` is the Kullback–Leibler divergence in bits,
+equivalent to `scipy.stats.entropy(p, q, base = 2)`.
+
+```{r loss-function}
+kl <- function(p, q) sum(p * log2(p / q))
+
+loss <- function(x) {
+  conditional_noncomp1 <- c(.01, .99)
+  conditional_noncomp2 <- c(.01, .99)
+  conditional_noncomp3 <- c(.70, .30)
+  conditional_noncomp4 <- c(x, 1 - x)
+  conditional_comp1    <- c(.01, .99)
+  conditional_comp2    <- c((.7 + x) / 2, 1 - (.7 + x) / 2)
+
+  m <- .01 * .5 + .7 * .25 + x * .25
+  marginal <- c(m, 1 - m)
+
+  cmi_noncomp <- .25 * kl(conditional_noncomp1, marginal) +
+                 .25 * kl(conditional_noncomp2, marginal) +
+                 .25 * kl(conditional_noncomp3, marginal) +
+                 .25 * kl(conditional_noncomp4, marginal)
+  cmi_comp    <- .50 * kl(conditional_comp1, marginal) +
+                 .50 * kl(conditional_comp2, marginal)
+
+  cmi_noncomp - cmi_comp
+}
+```
+
+## Derived variables
+
+The following block constructs the analysis variables:
+
+1. The vignette shown to each participant (`vignette`: Bricofly = -1,
+   Chapagite = 0, Drol = 1).
+2. The information loss inherent in choosing a compressed over a
+   non-compressed causal representation (`loss_val`).
+3. Whether compression involved coarsening a causal variable
+   (proportionality, `mode` = -1) or eliding a background variable
+   (stability, `mode` = 1).
+4. The participant's evaluation of the causal claims Compressed
+   (`comp_eval`), High (`high_eval`), and Low (`low_eval`).
+5. The differences `comp_high_diff` (Compressed - High), `comp_avg_diff`
+   (Compressed - the uniform average of High and Low), and `high_low_diff`
+   (High - Low).
+
+The original notebook selected each participant's rating with 18 nested
+`if` branches per claim. The relevant column name is fully determined by
+vignette, mode, and loss condition
+(`{B,C,D}_{Prop,Stab}{Comp,High,Low}Good{70,85,98}_1`), so it is built
+programmatically here.
+
+```{r derived-vars}
+data <- data |>
+  mutate(
+    vignette = case_match(Vignette,
+                          "Bricofly"  ~ -1,
+                          "Chapagite" ~  0,
+                          "Drol"      ~  1),
+    vignette_prefix = case_match(Vignette,
+                                 "Bricofly"  ~ "B",
+                                 "Chapagite" ~ "C",
+                                 "Drol"      ~ "D"),
+    loss_level = case_match(Group,
+                            c("Prop_No_Loss", "Stab_No_Loss") ~ "70",
+                            c("Prop_Loss_1",  "Stab_Loss_1")  ~ "85",
+                            c("Prop_Loss_2",  "Stab_Loss_2")  ~ "98"),
+    loss_val = case_match(loss_level,
+                          "70" ~ loss(.70),
+                          "85" ~ loss(.85),
+                          "98" ~ loss(.98)),
+    mode = if_else(str_starts(Group, "Prop"), -1, 1),
+    mode_label = if_else(mode == -1, "Prop", "Stab")
+  )
+
+# Pull each participant's rating of a given claim from the column that
+# matches their vignette / mode / loss condition.
+pick_eval <- function(df, claim) {
+  cols <- paste0(df$vignette_prefix, "_", df$mode_label,
+                 claim, "Good", df$loss_level, "_1")
+  m <- as.matrix(df[, unique(cols)])
+  as.numeric(m[cbind(seq_len(nrow(df)), match(cols, colnames(m)))])
+}
+
+data <- data |>
+  mutate(
+    comp_eval = pick_eval(data, "Comp"),
+    high_eval = pick_eval(data, "High"),
+    low_eval  = pick_eval(data, "Low"),
+    comp_high_diff = comp_eval - high_eval,
+    comp_avg_diff  = comp_eval - (0.5 * high_eval + 0.5 * low_eval),
+    high_low_diff  = high_eval - low_eval
+  )
+```
+
+## Regressions
+
+The following block regresses the difference between the participant's
+evaluation of the causal claim Compressed and the causal claim High (the
+variable COMPRESSED-HIGH in the paper) against Vignette, Loss, Mode, and
+all interactions between the three independent variables. As in the
+original, the predictors enter as numeric codes.
+
+```{r reg-comp-high}
+summary(lm(comp_high_diff ~ vignette * mode * loss_val, data = data))
+```
+
+The following block regresses the difference between the participant's
+evaluation of the causal claim Compressed and the average of their
+evaluations of the causal claims High and Low (COMPRESSED-AVG(HIGH,LOW) in
+the paper) against the same predictors.
+
+```{r reg-comp-avg}
+summary(lm(comp_avg_diff ~ vignette * mode * loss_val, data = data))
+```
+
+The following block regresses the difference between the participant's
+evaluation of the causal claims High and Low (HIGH-LOW in the paper)
+against the same predictors.
+
+```{r reg-high-low}
+summary(lm(high_low_diff ~ vignette * mode * loss_val, data = data))
+```
+
+The following three blocks regress the participant's evaluations of
+Compressed, High, and Low, respectively, against Vignette, Loss, Mode, and
+all interactions. These regressions generate the statistics reported in
+the Supplemental Materials.
+
+```{r reg-comp}
+summary(lm(comp_eval ~ vignette * mode * loss_val, data = data))
+```
+
+```{r reg-high}
+summary(lm(high_eval ~ vignette * mode * loss_val, data = data))
+```
+
+```{r reg-low}
+summary(lm(low_eval ~ vignette * mode * loss_val, data = data))
+```
+
+## Figures
+
+A small helper produces the grouped bar plots with 95% confidence
+intervals (the original seaborn plots showed bootstrap CIs; normal-theory
+CIs are used here and are visually equivalent).
+
+```{r plot-helper}
+plot_evals <- function(df, claims, title = NULL) {
+  summ <- df |>
+    select(loss_val, all_of(claims)) |>
+    pivot_longer(-loss_val, names_to = "Claim", values_to = "value") |>
+    mutate(Claim = factor(Claim, levels = claims)) |>
+    group_by(loss_val, Claim) |>
+    summarize(mean = mean(value),
+              ci   = qt(.975, n() - 1) * sd(value) / sqrt(n()),
+              .groups = "drop")
+
+  ggplot(summ, aes(factor(round(loss_val, 4)), mean, fill = Claim)) +
+    geom_col(position = position_dodge(.9), color = "black") +
+    geom_errorbar(aes(ymin = mean - ci, ymax = mean + ci),
+                  position = position_dodge(.9), width = .2) +
+    scale_x_discrete(labels = c("0", ".01", ".06")) +
+    scale_fill_grey(start = .85, end = .35, name = NULL) +
+    labs(x = "Loss", y = "Mean Evaluation of\nCausal Claim", title = title) +
+    theme_bw(base_size = 16) +
+    theme(panel.grid.major.x = element_blank(),
+          legend.position = "top")
+}
+```
+
+The next block produces the figure showing the main results of the
+experiment.
+
+```{r fig-main, fig.width=10, fig.height=5}
+p <- plot_evals(data, c("comp_eval", "high_eval")) +
+  scale_fill_grey(start = .85, end = .35, name = NULL,
+                  labels = c("Compressed", "High"))
+p
+ggsave("study1_barplot.png", p, width = 10, height = 5, dpi = 300)
+```
+
+The following two blocks generate the figures comparing mean evaluations
+of causal claims in the proportionality and stability settings of the mode
+of compression variable, as reported in the Supplemental Materials. (The
+original notebook subset these plots with a hard-coded sample size of 450;
+here the actual data are filtered, so the plots remain correct if the
+number of included participants changes.)
+
+```{r fig-prop, fig.width=10, fig.height=5}
+labs3 <- c("Compressed", "High", "Low")
+p_prop <- plot_evals(filter(data, mode == -1),
+                     c("comp_eval", "high_eval", "low_eval"),
+                     title = "Evaluations of Causal Claims When Compression is\nAchieved by Coarsening a Causal Variable") +
+  scale_fill_grey(start = .85, end = .35, name = NULL, labels = labs3)
+p_prop
+ggsave("study1_barplot_prop.png", p_prop, width = 10, height = 5, dpi = 300)
+```
+
+```{r fig-stab, fig.width=10, fig.height=5}
+p_stab <- plot_evals(filter(data, mode == 1),
+                     c("comp_eval", "high_eval", "low_eval"),
+                     title = "Evaluations of Causal Claims When Compression is\nAchieved by Removing a Background Variable") +
+  scale_fill_grey(start = .85, end = .35, name = NULL, labels = labs3)
+p_stab
+ggsave("study1_barplot_stab.png", p_stab, width = 10, height = 5, dpi = 300)
+```
+
+## Mixed ANOVAs
+
+The original notebook called `afex::aov_ez()` through rpy2 in six nearly
+identical blocks. Here a single helper reshapes the data to long format
+(one row per participant per claim, with `Diff_Type` coded -1/1 as before)
+and runs the same 2 (within: claim) x 3 (between: Vignette) x 2 (between:
+Mode) mixed ANOVA with Type 3 sums of squares and afex's default sum-to-
+zero contrasts (`check_contrasts = TRUE` in the original).
+
+```{r anova-helper}
+run_mixed_anova <- function(df, loss_lvl, claim_a, claim_b) {
+  sub <- filter(df, loss_level == loss_lvl)
+  long <- tibble(
+    Subject   = rep(sub$pid, each = 2),
+    Vignette  = rep(sub$vignette, each = 2),
+    Mode      = rep(sub$mode, each = 2),
+    Diff_Type = rep(c(-1, 1), times = nrow(sub)),
+    Eval      = as.vector(rbind(sub[[claim_a]], sub[[claim_b]]))
+  )
+  aov_ez(id = "Subject", dv = "Eval",
+         between = c("Vignette", "Mode"), within = "Diff_Type",
+         data = long, type = 3, print.formula = TRUE)
+}
+```
+
+The following block performs the ANOVA analysis for the difference in
+evaluation between Compressed and High when Loss = 0.
+
+```{r anova-70-comp-high}
+run_mixed_anova(data, "70", "comp_eval", "high_eval")
+```
+
+The following block performs the ANOVA analysis for the difference in
+evaluation between Compressed and Low when Loss = 0.
+
+```{r anova-70-comp-low}
+run_mixed_anova(data, "70", "comp_eval", "low_eval")
+```
+
+The following block performs the ANOVA analysis for the difference in
+evaluation between Compressed and High when Loss = .01.
+
+```{r anova-85-comp-high}
+run_mixed_anova(data, "85", "comp_eval", "high_eval")
+```
+
+The following block performs the ANOVA analysis for the difference in
+evaluation between High and Low when Loss = .01.
+
+```{r anova-85-high-low}
+run_mixed_anova(data, "85", "high_eval", "low_eval")
+```
+
+The following block performs the ANOVA analysis for the difference in
+evaluation between Compressed and High when Loss = .06.
+
+```{r anova-98-comp-high}
+run_mixed_anova(data, "98", "comp_eval", "high_eval")
+```
+
+The following block performs the ANOVA analysis for the difference in
+evaluation between High and Low when Loss = .06.
+
+```{r anova-98-high-low}
+run_mixed_anova(data, "98", "high_eval", "low_eval")
+```
+
+## Preference for the compressed claim
+
+The following block computes the percentage of participants who strictly
+preferred Compressed to High at each of the three loss levels.
+
+```{r preferences}
+data |>
+  group_by(loss_level) |>
+  summarize(
+    n = n(),
+    prop_prefer_compressed = mean(comp_eval > high_eval)
+  ) |>
+  mutate(Loss = c("0", ".01", ".06"), .before = 1) |>
+  select(-loss_level)
+```
