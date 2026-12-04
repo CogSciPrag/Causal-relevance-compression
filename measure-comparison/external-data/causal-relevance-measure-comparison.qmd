@@ -1,0 +1,1438 @@
+---
+title: "Comparing Measures of Causal Relevance"
+format:
+  html:
+    embed-resources: true
+    toc: true
+    #toc-depth: 5
+    code-fold: true
+    include-in-header:
+      text: |
+        <script>
+        window.MathJax = {
+          tex: { macros: {
+            llbracket: "[\\mkern-3.5mu[",
+            rrbracket: "]\\mkern-3.5mu]"
+          }}
+        };
+        </script>
+execute:
+  warning: false
+  message: false
+filters:
+  - diagram
+---
+
+```{r imports}
+#| code-summary: "Imports"
+
+library(tidyverse)
+library(afex)
+library(glue)
+library(brms)
+library(loo)
+library(knitr)
+library(faintr)
+library(cspplot)
+library(patchwork)
+
+# these options help Stan run faster
+options(mc.cores = parallel::detectCores(), brms.backend = "cmdstanr")
+
+# use the CSP-theme for plotting
+theme_set(theme_csp())
+
+# global color scheme from CSP
+project_colors <- cspplot::list_colors() |> pull(hex)
+
+# setting theme colors globally
+scale_colour_discrete <- function(...) {
+  scale_colour_manual(..., values = project_colors)
+}
+
+scale_fill_discrete <- function(...) {
+  scale_fill_manual(..., values = project_colors)
+}
+
+
+### Probability helper functions
+
+prob_table <- function(row_name, row_values, col_name, col_values, probs) {
+  dn <- setNames(list(row_values, col_values), c(row_name, col_name))
+  prop.table(as.table(matrix(
+    probs,
+    nrow = length(row_values),
+    byrow = TRUE,
+    dimnames = dn
+  )))
+}
+
+complement <- function(prob_table, x) {
+  if (all(x %in% rownames(prob_table))) {
+    setdiff(rownames(prob_table), x)
+  } else if (all(x %in% colnames(prob_table))) {
+    setdiff(colnames(prob_table), x)
+  } else {
+    NULL
+  }
+}
+
+joint_prob <- function(prob_table, x, y) {
+  if (all(x %in% rownames(prob_table)) && all(y %in% colnames(prob_table))) {
+    sum(prob_table[x, y])
+  } else if (
+    all(y %in% rownames(prob_table)) && all(x %in% colnames(prob_table))
+  ) {
+    sum(prob_table[y, x])
+  } else {
+    NULL
+  }
+}
+
+marginal_prob <- function(prob_table, x) {
+  if (all(x %in% rownames(prob_table))) {
+    sum(margin.table(prob_table, 1)[x])
+  } else if (all(x %in% colnames(prob_table))) {
+    sum(margin.table(prob_table, 2)[x])
+  } else {
+    NULL
+  }
+}
+
+cond_prob <- function(prob_table, event, given) {
+  joint <- joint_prob(prob_table, event, given)
+  if (is.null(joint)) {
+    return(NULL)
+  }
+  joint / marginal_prob(prob_table, given)
+}
+
+
+probs_70 <- c(.7, .7, .01, .01)
+probs_85 <- c(.85, .7, .01, .01)
+probs_98 <- c(.98, .7, .01, .01)
+
+demo_discrete_partition <- list('x1', 'x2', 'x3', 'x4')
+demo_isolating_partition <- list('x1', c('x2', 'x3', 'x4'))
+demo_compressed_partition <- list(c('x1', 'x2'), c('x3', 'x4'))
+
+probs_table_70 <- prob_table(
+  'Tank Conditions',
+  c('warm & humid', 'warm & dry', 'cold & humid', 'cold & dry'),
+  'Blue Wings',
+  c('blue wings', 'not blue wings'),
+  as.vector(rbind(probs_70, 1 - probs_70))
+)
+probs_table_85 <- prob_table(
+  'Tank Conditions',
+  c('warm & humid', 'warm & dry', 'cold & humid', 'cold & dry'),
+  'Blue Wings',
+  c('blue wings', 'not blue wings'),
+  as.vector(rbind(probs_85, 1 - probs_85))
+)
+probs_table_98 <- prob_table(
+  'Tank Conditions',
+  c('warm & humid', 'warm & dry', 'cold & humid', 'cold & dry'),
+  'Blue Wings',
+  c('blue wings', 'not blue wings'),
+  as.vector(rbind(probs_98, 1 - probs_98))
+)
+
+
+discrete_partition <- list('warm & humid', 'warm & dry', 'cold & humid', 'cold & dry')
+isolating_partition <- list('warm & humid', c('warm & dry', 'cold & humid', 'cold & dry'))
+compressed_partition <- list(c('warm & humid', 'warm & dry'), c('cold & humid', 'cold & dry'))
+```
+
+# Measures
+We are exploring different ways to formally define **Causal Relevance**
+
+$$CS(C,S)$$
+whre $S$ is a sentence in context $C$. To show properties of the various measures we are exploring as candidates for Causal Relevance, we have a running example of a causal relationship between a four-way categorical variable $X$ with levels $x_1,x_2,x_3,$ and $x_4$ a binary variable Y. We set their joint probabilites as follows:
+
+```{r test-table}
+demo_table_85 <- prob_table(
+  'X',
+  c('x1', 'x2', 'x3', 'x4'),
+  'Y',
+  c('y1', 'y0'),
+  as.vector(rbind(probs_85, 1 - probs_85))
+)
+demo_table_85
+```
+
+## 1. Causal Mutual Information
+
+$$cMI (X,Y) = \sum_{x,y}q(x)p(y\mid do(x))\log_2\frac{p(y\mid do(x))}{p(y)}$$
+
+Here we assume that all variables are intervened on. As such, the intervention prior is flat and $q(x)$ is a constant and equal to $\frac{1}{\text{|X|}}$.
+
+```{r cMI}
+#| code-fold: false
+cMI <- function(prob_table, partition = as.list(rownames(prob_table))) {
+  y_values <- colnames(prob_table)
+
+  # a plain vector is still accepted as one label per row
+  if (!is.list(partition)) partition <- unname(split(rownames(prob_table), partition))
+
+  x_values <- names(partition)
+  if (is.null(x_values)) x_values <- sapply(partition, paste, collapse = "+")
+
+  # P(Y | X = x) for the discrete X, as rows = X, cols = Y
+  cond <- t(vapply(
+    rownames(prob_table),
+    function(x) vapply(y_values, function(y) cond_prob(prob_table, y, x), numeric(1)),
+    numeric(length(y_values))
+  ))
+
+  # merge X levels by name; q is uniform, so the average is unweighted
+  grouped <- vapply(
+    partition,
+    function(xs) colMeans(cond[xs, , drop = FALSE]),
+    numeric(length(y_values))
+  )
+
+  # q is uniform, so prop.table() just divides every cell by |X|
+  compressed_table <- prob_table("X", x_values, "Y", y_values, as.vector(grouped))
+
+  q_c <- 1 / length(x_values) # q(c) is a constant, since q is uniform
+
+  sum(sapply(x_values, function(x) {
+    sum(sapply(y_values, function(y) {
+      q_c *
+        cond_prob(compressed_table, y, x) *
+        log2(cond_prob(compressed_table, y, x) / marginal_prob(compressed_table, y))
+    }))
+  }))
+}
+```
+
+### KL's Compressed Causal Models
+
+Based on causal mutual information (CMI), Kinney and Lombrozo (2024) derive the following to measure the amount of information about an effect variable lost in compression.
+
+$$CS_{KL}(X,X_{\text{comp}}, Y) = cMI(X,Y)-cMI(X_{\text{comp}},Y)$$
+where $X_{\text{comp}}$ is a compressed causal model. In cases where $X_{\text{comp}}$ is a null compression, the measure simplifies to $CS_{KL} = CMI(X,Y)$, which is what we do here. We are interested in a relationship between cause and effect variables in an uncompressed or compressed models, not in the information loss due to compression.
+
+```{r KL}
+#| code-fold: false
+CS_KL <- function(prob_table, uncompressed_partition, compressed_partition = NULL) {
+  # special case: null compression
+  if (is.null(compressed_partition)) {
+    return(cMI(prob_table, uncompressed_partition))
+  }
+
+  cMI(prob_table, uncompressed_partition) - cMI(prob_table, compressed_partition)
+}
+```
+
+### MF's Causal Compression for Communciation
+
+As an alternative to $CS_{KL}$, MF suggested a mixture which still uses causal mutual information, but considers the actual content of the sentence used to describe the causal relationship:
+
+$$CS_{MF}(C,S) = \sum_{i}w_i\:cMI(X_i,Y)$$
+where $w_i$ denotes a weight and $X_i$ is a particular contextually plausible parition of subsets of a subset of X.
+
+```{r MF}
+#| code-fold: false
+CS_MF <- function(prob_table, partition_list, weights = c(1)) {
+  sum(weights * vapply(partition_list, \(g) cMI(prob_table, g), numeric(1)))
+}
+```
+
+To compare how the two measures, let $S_1$ represent the sentence '$x_1$ causes $y_1$', where $x_1$ and $y_1$ are levels of $X$ and $Y$. Assuming that S semantically denotes a partition of subsets of a subset of variables, we represent the different possible paritions and consider different alternatives to $x_1$, the focal event of $S_1$.
+
+In partitioning we call *discrete* here, we express the semantic meaning of $S_1$ as: $$\llbracket S_{1}\rrbracket = X_1^{\text{discrete}} = \{\{x_1\},\{x_2\},\{x_3\},\{x_4\}\}.$$
+
+Alternatively, we can express the meaning of $S_1$ with partitioning we call *isolating*:
+$$\llbracket S_{1} \rrbracket = X_1^{\text{isolating}} = \{\{x_1\},\{x_2,x_3,x_4\}\}.$$
+
+Let $S_2$ represent the sentence '$x_2$ causes $y_1$' and consider it's *discrete* and *isolating* representations: $X_{2}^{\text{discrete}} = \{\{x_1\},\{x_2\},\{x_3\},\{x_4\}\}$ and $X_2^{\text{isolating}} = \{\{x_2\},\{x_1,x_3,x_4\}\}$.
+It is crucial to notice here that $X_1^{\text{discrete}} = X_2^{\text{discrete}}$. Indeed, whatever a sentence's focal event (a single value of $X$ or any subset of its support), the *discrete* partition always yields the same set of singletons.
+This becomes a problem if we assume *discrete* as the default partitioning for the semantic meaning of a causal attributions for which we are quantifying the causal relevance using a measure based on causal mutual information.
+
+The table below shows how this changes the value of cMI with our running example and $S_1$:
+
+```{r granularity-comparison}
+tibble(
+  granularity = c("discrete", "isolating"),
+  partition   = c("{x1},{x2},{x3},{x4}", "{x1},{x2,x3,x4}"),
+  cMI = c(
+    cMI(demo_table_85, list('x1','x2','x3','x4')) |> round(2),
+    cMI(demo_table_85, list('x1',c('x2','x3','x4'))) |> round(2)
+  )
+) |> kable()
+```
+
+
+Kinney and Lombrozo (2024) use **only *discrete* representations** in their model (see their footnote 10), meaning that using their measure, there is no way to differentiate between $S_1$ and $S_2$. Our running example corresponds to their Experiment 1 with $x=85$ and $S_1$ and $S_2$ correspond to their *[high]* and *[low]* sentences, respectively:
+
+```{r KL-exp1-table}
+probs_table_85
+```
+
+In *[high]*, the focal tank condition is *warm & humid*. Together with the remaining tank conditions as alternatives, they are all equally represented as singeltons. Thus for sentence *[high]*, we get:
+
+```{r}
+#| code-fold: false
+CS_KL(probs_table_85, list('warm & humid', 'warm & dry', 'cold & humid', 'cold & dry')) |> round(2)
+```
+
+In *[low]*, the focal tank condition is *cold & humid*, which is one again put into a set with the remaining tank conditions as singeltons, with no way to specify that the focal condition is now different. For *[low], we get:
+
+```{r}
+#| code-fold: false
+CS_KL(probs_table_85, list('warm & humid', 'warm & dry', 'cold & humid', 'cold & dry')) |> round(2)
+```
+
+$CS_{KL}$, as it is defined in Kinney and Lombrozo (2024), **cannot differentiate** between different focal events **when using the *discrete* representation**.
+
+However, when we switch from using the *discrete* representation in $CS_{KL}$ to the *isolating* representation the situation changes and we can differentiate between the two.
+
+For *high*, we isolate *warm & humid* into a singleton, and the remaining alternatives all form a set. We get:
+
+```{r}
+#| code-fold: false
+CS_KL(probs_table_85, list('warm & humid', c('warm & dry', 'cold & humid', 'cold & dry'))) |> round(2)
+```
+
+For *low*, we isolate *warm & dry* into a singleton, and the remaining alternatives all form a set. The composition of the focused condition and the set of alternatives clearly shows that we are expressing the meaning of a different sentence and we get:
+
+
+```{r}
+#| code-fold: false
+CS_KL(probs_table_85, list('warm & dry', c('warm & humid', 'cold & humid', 'cold & dry'))) |> round(2)
+```
+
+$CS_{MF}$ combines the two representations and so for $S_1$, with some probabilistic weight $p$ and we get:
+
+$$CS(C,S_{1}) = p \cdot cMI(X^{\text{discrete}}, Y) + (1-p) \cdot cMI(X^{\text{isolating}}, Y).$$
+
+## 2. Pointwise mutual information
+
+An issue that comes up with CMI-based measures is that the causal scores given to a sentence such as '$x_1$ causes $y_1$' and '$x_1$ causes $y_0$' is equal, as we can see in the following table:
+
+```{r}
+
+tibble(
+  sentence = c("'x1 causes y1'", "'x1 causes y0'"),
+  CS_KL_discrete= c(CS_KL(demo_table_85, demo_discrete_partition) |> round(2),CS_KL(demo_table_85, demo_discrete_partition) |> round(2)),
+  CS_KL_isolating= c(CS_KL(demo_table_85, demo_isolating_partition) |> round(2), CS_KL(demo_table_85, demo_isolating_partition) |> round(2)),
+  CS_MF = c(
+  CS_MF(demo_table_85, list(demo_isolating_partition, demo_discrete_partition), weights = c(.5, .5)) |> round(2),
+  CS_MF(demo_table_85, list(demo_isolating_partition, demo_discrete_partition), weights = c(.5, .5)) |> round(2)
+)
+) |> kable()
+```
+
+This is simply because cMI sums over all possible values of Y, and as such we can't specify which value of the effect variable is present in the sentence.
+
+Pointwise mutual information (PMI) does differentiate between the two and as we can see below, the PMI for sentences corresponding to the two values of Y differ not only in magnitude but also in sign.
+
+TODO add the model vs variable thing we talked about with Dean.
+
+We will use this general calculation for PMI.
+$$CS_{PMI} = PMI(x,y) = \log_2{\frac{P(y\mid x)}{p(y)}}$$
+
+
+```{r PMI}
+#| code-fold: false
+PMI <- function(prob_table, x, y) {
+  log2(cond_prob(prob_table, y, x) / marginal_prob(prob_table, y))
+}
+```
+
+For our running example, PMI gives us the following:
+
+$$PMI(\text{`}x_1\text{ causes }y_1 \text{'}) = \log_2 \frac{P(Y=y_1 \mid X=x_1)}{P(Y=y_1)}$$
+
+```{r}
+#| code-fold: false
+PMI(demo_table_85, 'x1', 'y1')
+```
+
+$$PMI(\text{`}x_1\text{ causes }y_0\text{'}) = \log_2 \frac{P(Y=y_0 \mid X=x_1)}{P(Y=y_0)}$$
+
+
+```{r}
+#| code-fold: false
+PMI(demo_table_85, 'x1', 'y0')
+```
+
+## 3. Necessity-sufficiency models
+
+#### SIDENOTE ON SECTIONS 3. and 4.: causal selection models from causal cognition literature
+
+NSM (Icard et al.,2017) and CESM (Quillien & Lucas, 2024) are both worked out for the same kind of causal model --- an unsheilded collider where the relationship between cause and effect is deterministic and cause variables have probabilistic priors.
+Our goal is to use these as measures to assign a causal relevance value to a pair of cause and effect variables. For the vignettes in Kinney and Lombrozo (2024) we have two situations specifically. The model for proportionality is a simple chain with singular cause and effect variables. For stability, the model has two causes modelled separately; however, the causal claims made in this case are regarding either two values of a singular cause (proportionality) or TODO (stability).
+
+One challenge is that in KL's vignettes, the cause variable is not binary for the proportionality case; we instead have four values. Another challenge is that in their vignettes, the relationship between cause and effect variables is not deterministic --- for a given condition of the tank, we are given a percentage of larvae, and so the probabilities for the effect variable are conditional probabilities given by the report. This is the same assumption made for the measures based on mutual information above. Similarly, all these measures assume exogeneity (no confounding), i.e $P(y\mid do(x)) = P(y\mid x)$.
+
+The probability with which each tank condition comes about was not specified; the report simply mentioned conditional probabilities of the effect for all. We therefore assume a flat prior.
+
+### Probability of necessity and sufficiency (Pearl, 2009)
+
+#### Computing necessity and sufficiency via a probabilistic analysis of counterfactuals
+
+From Pearl (2009):
+
+> **Definition 9.2.1 (Probability of Necessity, PN)** \
+Let X and Y be two binary variables in a causal model M. Let x and y stand (respectively) for the propositions X = true and Y = true, and let x' and y' denote their complements.
+The probability of necessity is defined as the expression $$PN \triangleq P(y'_{x'}\mid x,y)$$
+\ \ ($B_{A}$ here is the counterfactual 'B if it were A')
+
+> **Definition 9.2.2 (Probability of Sufficiency, PS)**\
+$$PS \triangleq P(y_{x}\mid x',y')$$
+> **Lemma 9.2.6** \
+The probabilities of causation (PNS, PN, and PS) satisfy the following relationship: $$PNS = P(x,y)PN + P(x',y')PS$$
+
+
+In order to use PNS as another one of our candidate measures of causal relevance, we now work through how to compute PN and PS for our running example --whilst considering the challenges highlighted above-- to then generalise.
+
+
+**The rest of this section is not finished, as certain challenges related to computing PN and PS in our specific context still need to be resolved. Instead, the next section presents an alternative by providing intervals rather than point values.**
+
+<details>
+<summary>WORK IN PROGRESS: point estimates of PN and PS</summary>
+The causal model in the proportionality cases has a cause variable *Tank Conditions (TC)* and an effect variable *Blue Wings (B)*. $TC$ has four possible values $WH,WD,CH,CD$ and the variable $B$ is binary. The report gives us the following information
+
+Let M be the following causal model
+```{.tikz}
+\begin{tikzpicture}[
+    every node/.style={circle, draw, line width=1pt,
+                       minimum size=1cm, inner sep=0pt},
+    >=to, line width=1pt, shorten >=0pt
+  ]
+  \node (TC) at (0,0)    {$TC$};
+  \node (B) at (0,-2)    {$B$};
+  \node (UTC) at (2,0.5)    {$U_{TC}$};
+   \node (UB) at (2,-1.5)    {$U_{B}$};
+  \draw[->] (TC) -- (B);
+  \draw[->] (UTC) -- (TC);
+  \draw[->] (UB) -- (B);
+  \draw[->] (UTC) -- (UB);
+\end{tikzpicture}
+```
+
+**TODO: U_B should somehow depend on the value of U_{TC} but this is the point where I am not sure how to implement that in the model and evaluate**
+
+$U_{TC}$ and $U_{B}$ are background variables
+
+\
+\
+We then define probabilistic model $\langle M,P(u_{TC}, u_{B}) \rangle$:
+
+$$
+\begin{array}{rcl@{\qquad}l}
+& & &(U_{TC}, U_{B})  \sim  P(u_{TC}, u_{B})\\
+TC & = & U_{TC} & (TC) \\
+B & = & f(TC, U_{B}) & (B)
+\end{array}
+$$
+
+**We cannot assume that the two background variables are independent**. Maybe then $P(u_{TC}, U_{B}) = P(u_{B}\mid u_{TC})P(u_{TC})$? We should be able to get the conditional probability from the report, and we have a flat prior.
+
+$\forall u_{TC}: P(u_{TC}) = 0.25$
+
+
+$P(u_{B}\mid u_{TC}) =
+\begin{cases}
+  x & \text{if } u_{TC} = WH,\\
+  .7 & \text{if } u_{TC} = WD,\\
+  .01 & \text{if } u_{TC} = CH,\\
+  .01 & \text{if } u_{TC} = CD.
+\end{cases}
+$
+
+The value of x corresponds to amounts of information loss and was varied between subjects in KL exp1 and exp2.
+
+---
+
+Let $b$ stand for $B=true$, $b'$ for $B=false$. Let $wh,wd,ch,cd$ stand (respectively) for $TC=wh, TC = wd, TC=ch, TC=cd$ and let their complements be the remaining values, e.g. $wh'$ for $(TC=wd\lor TC=ch \lor TC=cd)$.
+
+To get the probability of necessity and sufficiency for warm and humid tank causing the bricofly to develop blue wings, we compute the quantities $P(b'_{wh'}\mid wh, b)$ and $P(b_{wh}\mid wh', b').$
+
+Using **Thm. 7.1.7**, we evaluate $P(b'_{wh'}\mid wh, b)$ thusly:
+
+**Abduction**\
+$P(u_{TC}, u_{B})$ updates to $P(u_{TC}, u_{B}\mid wh,b)$:
+
+
+$$
+\begin{align*}
+P(u_{TC}, u_{B}\mid wh,b) &= \frac{P(wh,b\mid u_{TC}, u_{B})\cdot P(u_{TC}, u_{B})}{P(wh,b)} =\\
+&= \frac{P(wh,b\mid u_{TC}, u_{B})\cdot P(u_{B} \mid u_{TC})\cdot P(u_{TC}) }{P(wh,b)}\\
+&= \begin{cases}
+\frac{P(u_{B},u_{TC})\cdot P(u_{TC})}{P(wh,b)}   & \text{if } u_{B} = 1 \text{ and } u_{TC} = wh ,\\
+0 & \text{otherwise}.
+\end{cases}
+\end{align*}
+$$
+
+The last step is assuming that $P(wh,b\mid u_{TC}, u_{B})$ is always zero unless the values of u are exactly wh and b, then the probability of wh and b is one.
+<!--
+$P(u_{TC}, u{B}\mid wh,b) =
+\begin{cases}
+  todo & \text{if } ,\\
+todo & \text{if }.
+\end{cases}
+$ -->
+
+**Action**\
+Modify $M$ with $do(wh')$ to get submodel $M_{wh'}$:
+
+$$
+\begin{array}{rcl@{\qquad}l}
+& & &(U_{TC}, U_{B})  \sim  P(u_{TC}, u_{B})\\
+ & wh' & (TC) \\
+B & = & f(TC, U_{B}) & (B)
+\end{array}
+$$
+
+**Prediction**\
+Compute probability of $wh'$ in $\langle M_{wh'}, P(u_{TC}, u_{B}\mid wh, b)\rangle$
+
+The issue here is that we can't evaluate B deterministically in this submodel. The value is a function of TC with probabilies from the report included in U_{B}, but setting TC to wh' only gives us the conditional probabilities based on which we would sample the value of B.
+
+---
+
+Using Thm. 7.1.7, we evaluate $P(b_{wh}\mid wh', b').$ thusly:
+
+ANALOGOUS TO ABOVE
+
+**Abduction**
+
+**Action**
+
+**Prediction**
+
+</details>
+
+#### Bounding PNS
+
+As mentioned above, we can assumme exogeneity, which is enough for us to simply find lower and upper bounds for PNS using **Thm. 9.2.10** in Pearl (2009).
+
+> **Theorem 9.2.10**
+*Under condition of exogeneity, PNS is bounded as follows:* $$\max[0,P(y\mid x) - P(y \mid x')] \leq PNS \leq \min[P(y\mid x), P(y'\mid x')].$$
+
+---
+
+Returning to our running example, we can obtain the following interval as an approximation for the causal score of PNS for sentence '$x_1$ causes $y_1$':
+
+$$\max\left[0,P(y_1\mid x_1) - P(y_1 \mid x_1')\right] \leq PNS(x_1,y_1) \leq \min \left[P(y_1\mid x_1), P(y_1'\mid x_1')\right]$$
+Using the definition of conditional probability:
+$$ \max\left[0,\frac{P(y_1,x_1)}{P(x_1)} - \frac{P(y_1,x_1')}{P(x_1')}\right] \leq PNS(x_1,y_1) \leq \min\left[\frac{P(y_1,x_1)}{P(x_1)}, \frac{P(y_1',x_1')}{P(x_1')}\right]$$
+Expanding $x_1'$ as the set of alternative levels of $X$ and evaluating:
+$$\max \left[0,\frac{P(y_1,x_1)}{P(x_1)} - \frac{\sum_{x \in TC\setminus x_1}P(y_1,x)}{\sum_{x \in TC\setminus x_1}P(x)} \right] \leq PNS(x_1,y_1) \leq \min \left[\frac{P(y_1,x_1)}{P(x_1)}, \frac{\sum_{x \in TC\setminus x_1} P(y_1',x)}{\sum_{x \in TC\setminus x_1}P(x)}\right]$$
+
+$$\max \left[0,\frac{0.2125}{0.25} - \frac{0.175 + 0.0025 + 0.0025}{0.25 + 0.25 + 0.25} \right] \leq PNS(x_1,y_1) \leq \min \left[\frac{0.2125}{0.25}, \frac{0.075+ 0.2475 + 0.2475}{0.25+0.25+0.25}\right]$$
+$$0.61 \leq PNS(x_1,y_1) \leq 0.76$$
+
+---
+
+Analogously, for the sentence '$x_2$ causes $y_1$' we get:
+$$\max \left[0,\frac{0.175}{0.25} - \frac{0.2125 + 0.0025 + 0.0025}{0.25 + 0.25 + 0.25} \right] \leq PNS(x_2,y_1) \leq \min \left[\frac{0.175}{0.25}, \frac{0.0375+ 0.2475 + 0.2475}{0.25+0.25+0.25}\right]$$
+
+$$0.41 \leq PNS(x_2,y_1) \leq 0.71$$
+
+---
+
+The same can be used for a compressed causal model. Here, we have a compressed cause $w$, which consists of variables $x_1$ and $x_2$:
+
+$$max\left[0,P(y_1\mid w) - P(y_1 \mid w')\right] \leq PNS(w,y_1) \leq \min \left[P(y_1\mid w), P(y_1'\mid w')\right]$$
+$$max\left[0,\frac{P(y_1,w)}{P(w)} - \frac{P(y_1,w')}{P(w')}\right] \leq PNS(w,y_1) \leq \min \left[\frac{P(y_1,w)}{P(w)}, \frac{P(y_1',w')}{P(w')}\right]$$
+$$max\left[0,\frac{0.3875}{0.5} - \frac{0.05}{0.5}\right] \leq PNS(w,y_1) \leq \min \left[\frac{0.3875}{0.5}, \frac{0.495}{0.5}\right]$$
+$$0.675 \leq PNS(w,y_1) \leq 0.775$$
+
+
+SIDENOTE: Once again, the running example corresponds to the KL's experiment 1 with (x=85), so these results match those we would get for *[high]* (here as $x_1$), *[low]* (here as $x_2$), and *[comp]* (here as $w$).
+
+```{.tikz}
+\begin{tikzpicture}[x=15cm]
+% number line from 0 to 1
+\draw[->] (-0.03,0) -- (1.08,0);
+\foreach \x/\l in {0/0, 0.1/0.1, 0.2/0.2, 0.3/0.3, 0.4/0.4, 0.5/0.5,
+                   0.6/0.6, 0.7/0.7, 0.8/0.8, 0.9/0.9, 1/1}
+  \draw (\x,0.1) -- (\x,-0.1) node[below] {$\l$};
+
+% PNS(w,b)
+\draw[blue,very thick] (0.675,0.7) -- (0.775,0.7);
+\fill[blue] (0.675,0.7) circle (2.5pt);
+\fill[blue] (0.775,0.7) circle (2.5pt);
+\node[blue,above] at (0.725,0.8) {$PNS(w,y_1)$};
+
+% PNS(wd,b)
+\draw[red,very thick] (0.41,1.4) -- (0.71,1.4);
+\fill[red] (0.41,1.4) circle (2.5pt);
+\fill[red] (0.71,1.4) circle (2.5pt);
+\node[red,above] at (0.56,1.5) {$PNS(x_2,y_1)$};
+
+% PNS(wh,b)
+\draw[green!50!black,very thick] (0.61,2.1) -- (0.76,2.1);
+\fill[green!50!black] (0.61,2.1) circle (2.5pt);
+\fill[green!50!black] (0.76,2.1) circle (2.5pt);
+\node[green!50!black,above] at (0.685,2.2) {$PNS(x_1,y_1)$};
+\end{tikzpicture}
+```
+
+```{r}
+#| code-fold: false
+
+PNS_bounding <- function(prob_table, x, y) {
+  not_x <- complement(prob_table, x)
+  not_y <- complement(prob_table, y)
+
+  lower_bound <- max(
+    0,
+    cond_prob(prob_table, y, x) -
+      cond_prob(prob_table, y, complement(prob_table, x))
+  )
+  upper_bound <- min(
+    cond_prob(prob_table, y, x),
+    cond_prob(prob_table, not_y, not_x)
+  )
+  c(lower_bound, upper_bound)
+}
+
+
+PNS_bounding(demo_table_85, 'x1', 'y1')
+
+PNS_bounding(demo_table_85, 'x2', 'y1')
+
+# TODO: double check the lower bound value for compressed
+PNS_bounding(demo_table_85, c('x1', 'x2'), 'y1')
+```
+
+**To calculate a point value for PNS, we would need to additionally assume *monotonicity* (Def. 9.2.13) of variable B relative to variable TC.**
+
+With both the assumption of exogeneity of TC and monotonicity of B relative to TC, we would be able to calculate, using Thm. 9.2.14:
+$$PNS = P(y\mid x) - P(y\mid x')$$
+
+However, sice the relationship between TC and B is not deterministic and we are dealing with a four-valued X with binary Y, we need to clarify whether or not we can make that additional assumption.
+
+### Necessity-sufficiency model (Icard et al.,2017)
+
+The measure of actual causal strength suggested by Icard et al (2007) combines *actual* necessity and *robust* sufficiency.
+
+---
+
+TODO: spell out what is the conceptual difference to necessity and sufficiency in Pearl and others: causal strength vs. actual causal strength.
+
+- Necessity: If C were not to occur, E would also not occur.
+- Sufficiency: If C were to occur, E would also occur.
+
+X
+
+- Actual Necessity: If C had not occurred, E also would not have
+occured.
+- Robust Sufficiency: Given that C occurred, E would have occurred
+even if background conditions had been slightly different.
+
+---
+
+**Actual necessity**\
+To determine actual necessity of X=x for Y=y, we determine an active path from X to Y and freeze all other variables ($\vec{Z}$) to concrete values $\vec{z}$ and then we get $p(Y\neq y \mid do(X\neq x, \vec{Z}=\vec{Z}))$. Since we have a simple chain $X\rightarrow Y$, we have no other variables in the model and so actual necessity is simply:
+$$P^{v}_{X\neq x}(Y\neq y) = P(Y\neq y \mid do(X\neq x)) = P(Y\neq y \mid X\neq x)$$
+
+**Robust sufficiency**\
+Icard et al. (2007) mention that a particular proposal would be to intervene on X, resample all other variables and then determine whether Y has the value in question. Since we have no other variables to resample, we simply get:
+$$P^{\sigma}_{X=x}(Y=y) = P(Y=y\mid do(X=x)) = P(Y=y\mid X=x)$$
+
+Icard et al.'s measure of actual causal strength is then defined via a sampling algorithm which converges (as the number of samples approaches infinity) to:
+
+$$\kappa_{P}(X,Y)= P(X=0)P^{v}_{X=0}(Y=0) + P(X=1)P^{\sigma}_{X=1}(Y=1)$$
+
+---
+
+Applying this to our running example, for sentence '$x_1$ causes $y_1$', we get:
+$$\begin{align*}
+\kappa_{P}(x_1,y_1) &= P(x_1')P(y_1'\mid x_1') + P(x_1)P(y_1\mid x_1)=\\
+&= P(y_1',x_1') + P(y_1,x_1) =\sum_{x\in TC\setminus x_1}P(y_1',x) + P(x_1,y_1) =\\
+&= (0.075+0.2475+0.2475) + 0.2125 =  0.7825
+\end{align*}$$
+
+---
+
+Analogously, for the sentence '$x_2$ causes $y_1$' we get:
+
+$$\begin{align*}
+\kappa_{P}(x_2,y_1) &= P(x_2')P(y_1'\mid x_2') + P(x_2)P(y_1\mid x_2)=\\
+&= (1-P(x_2))\frac{\sum_{x\in TC\setminus x_2}P(y_1',x)}{\sum_{x\in TC\setminus x_2}P(x)} + P(x_2)\frac{P(x_2,y_1)}{P(x_2)}=\\
+&= (1-P(x_2))\frac{\sum_{x\in TC\setminus x_2}P(y_1',x)}{\sum_{x\in TC\setminus x_2}P(x)} + P(x_2,y_1) =\\
+&= (1-0.25) \left(\frac{0.0375+0.2475+0.2475}{0.25+0.25+0.25}\right) + 0.175 = 0.7075
+\end{align*}$$
+
+---
+
+The same can be used for a compressed causal model. Here, we have a compressed cause $w$, which consists of variables $x_1$ and $x_2$:
+
+
+$$\begin{align*}
+\kappa_{P}(w,y_1) &= P(w')P(y_1'\mid w') + P(w)P(y_1\mid w)=\\
+&= (1-P(w))\frac{\sum_{x\in TC\setminus w}P(y_1',x)}{\sum_{x\in TC\setminus w}P(x)} + P(w)\frac{P(w,y_1)}{P(w)}=\\
+&= (1-P(w))\frac{\sum_{x\in TC\setminus w}P(y_1',x)}{\sum_{x\in TC\setminus w}P(x)} + P(w,y_1) =\\
+&= (1-0.5) \left(\frac{0.495}{0.5}\right) + 0.3875 = 0.8825
+\end{align*}$$
+
+SIDENOTE: Once again, the running example corresponds to the KL's experiment 1 with (x=85), so these results match those we would get for *[high]* (here as $x_1$), *[low]* (here as $x_2$), and *[comp]* (here as $w$).
+
+```{.tikz}
+\begin{tikzpicture}[x=10cm]
+\draw[->] (-0.03,0) -- (1.08,0);
+\foreach \x/\l in {0/0, 0.1/0.1, 0.2/0.2, 0.3/0.3, 0.4/0.4, 0.5/0.5,
+                   0.6/0.6, 0.7/0.7, 0.8/0.8, 0.9/0.9, 1/1}
+  \draw (\x,0.1) -- (\x,-0.1) node[below] {$\l$};
+\draw[red,dashed] (0.7075,0) -- (0.7075,0.7);
+\fill[red] (0.7075,0.7) circle (2.5pt);
+\node[red,anchor=south east] at (0.7175,0.75) {$\kappa_{P}(x_2,y_1)=0.7075$};
+\draw[green!50!black,dashed] (0.7825,0) -- (0.7825,1.4);
+\fill[green!50!black] (0.7825,1.4) circle (2.5pt);
+\node[green!50!black,anchor=south east] at (0.7925,1.45) {$\kappa_{P}(x_1,y_1)=0.7825$};
+\draw[blue,dashed] (0.8825,0) -- (0.8825,2.1);
+\fill[blue] (0.8825,2.1) circle (2.5pt);
+\node[blue,anchor=south east] at (0.8925,2.15) {$\kappa_{P}(w,y_1)=0.8825$};
+\end{tikzpicture}
+```
+
+```{r}
+#| code-fold: false
+
+NSM <- function(prob_table, x, y) {
+  not_x <- complement(prob_table, x)
+  not_y <- complement(prob_table, y)
+
+  joint_prob(prob_table, not_x, not_y) + joint_prob(prob_table, x, y)
+}
+
+demo_table_85
+NSM(demo_table_85, 'x1', 'y1')
+NSM(demo_table_85, 'x2', 'y1')
+NSM(demo_table_85, c('x1', 'x2'), 'y1')
+```
+
+
+Both PNS and NSM are conceptually most similar to the *isolating* kind of partitioning mentioned in section 1. It does not seem possible to add something similar to *discrete*, and play around with mixtures in the same way as for the CMI based measures.
+
+## 4. Counterfactual effect size model (Quillien & Lucas, 2024)
+
+If we, as in the previous measures, assume no-confounding, we can use correlation here.
+
+We could do a calculate straight or take a sampling approach.
+However, we get to a similar problem as with PNS in that we need to deal with the leak coming from the added noise from cause to effect variable.
+
+# Fits to Experimental Data
+## 1. Kinney and Lombrozo (2024): Experiment 1
+
+Participants were presented with a report
+
+![report](pics/KL_exp1_report.png)
+
+and then they rated three causal claims on a scale from -3 to 3.
+
+![trial](pics/KL_exp1_trial.png)
+
+To compare how well these measures model participant data, we first wrangle the data from Experiment 1 and initialise `KLexp1` with columns:
+
+-   `pid` — Participant ID,
+-   `vignette` — `Bricofly` / `Chapagite` / `Drol`; between-subjects,
+-   `compression_kind` — `Prop` or `Stab`; between-subjects,
+-   `claim_kind` — `Comp` / `High` / `Low`. Three kinds of statements visible at once on one screen,
+-   `x_val` — Value of `x` in the vignette. Three levels: 70, 85, 98 which correspond to different amounts of loss; Between-subjects,
+-   `participant_response` — participant's rating 'how good it would be to include each of the following statements in a summary of this report'; scale from -3 (very bad) to 3 (very good).
+
+We then add predictions given by the different measures on each trial, fit cumulative logistic regression models and compare model fit.
+
+**NOTE: KLexp1 contains values for CS_MF which are computed based on manually specified weights. This column is used for visualisation and exploration of the data. For model fitting CS_MF corresponds to w_1 * CS_KL_discrete + w_2 * CS_KL_isolating. We get w_1 and w_2 from the model fit.**
+
+```{r KL-exp1-wrangling}
+#| code-summary: "Data Wrangling"
+
+rawexp1 <- read_csv(
+  "KinneyLombrozo2024/Data/study_1_data.csv",
+  col_types = cols(.default = col_character())
+)
+
+# glue('Raw data: {nrow(rawexp1)} rows, {ncol(rawexp1)} columns.')
+
+# Drop the two Qualtrics label rows (question text and ImportId).
+KLexp1df <- rawexp1 |> slice(-(1:2))
+
+# Keep only participants who passed the comprehension check for their
+# vignette. (%in% treats NA as a non-match, mirroring the original logic.)
+#
+# NOTE — bug fix: the original notebook looped over `range(2, len(data))`
+# AFTER dropping two rows, so the final two participants in the file were
+# never checked and were retained regardless of their comprehension-check
+# answers. Here every participant is checked. If those last two rows
+# happened to fail the check, sample sizes will differ slightly from the
+# original output.
+KLexp1df <- KLexp1df |>
+  filter(
+    D_CompCheck %in%
+      "Drol" |
+      B_CompCheck %in% "Bricofly" |
+      C_CompCheck %in% "Chapagite"
+  )
+
+# glue('After comprehension check: {nrow(KLexp1df)} rows, {ncol(KLexp1df)} columns.')
+
+# Remove all data from participants who rated any of the poor ("Bad")
+# causal claims positively (i.e., gave a rating of 0, 1, 2, or 3).
+# This replaces the original notebook's 54 near-identical filtering loops.
+# As in the original, missing values do not trigger exclusion.
+bad_cols <- grep(
+  "^[BCD]_(Prop|Stab)(Comp|High|Low)Bad(70|85|98)_1$",
+  names(KLexp1df),
+  value = TRUE
+)
+stopifnot(length(bad_cols) == 54)
+
+KLexp1df <- KLexp1df |>
+  filter(!if_any(all_of(bad_cols), \(x) x %in% c("0", "1", "2", "3"))) |>
+  mutate(pid = row_number())
+
+# glue('After bad claim filtering: {nrow(KLexp1df)} rows, {ncol(KLexp1df)} columns.')
+
+exp_cols <- grep("^[BCD]_(Prop|Stab)", names(KLexp1df), value = TRUE)
+
+KLexp1_long <- KLexp1df |>
+  pivot_longer(
+    all_of(exp_cols),
+    names_to = c(
+      "prefix",
+      "compression_kind",
+      "claim_kind",
+      "claim_valence",
+      "x_val"
+    ),
+    names_pattern = "^([BCD])_(Prop|Stab)(Comp|High|Low)(Good|Bad)(70|85|98)_1$",
+    names_transform = list(x_val = as.integer, rating = as.integer),
+    values_to = "rating",
+    values_transform = list(rating = as.integer),
+    values_drop_na = TRUE
+  )
+
+KLexp1 <- KLexp1_long |>
+  filter(claim_valence == "Good") |>
+  rename(
+    vignette = Vignette,
+    participant_response = rating
+  ) |>
+  mutate(
+    compression_kind = factor(compression_kind, levels = c("Prop", "Stab")),
+    claim_kind = factor(claim_kind, levels = c("Comp", "High", "Low")),
+    pid = factor(pid)
+  ) |>
+  select(
+    pid,
+    vignette,
+    compression_kind,
+    claim_kind,
+    x_val,
+    participant_response
+  )
+
+high_isolating_partition <- list('warm & humid', c('warm & dry', 'cold & humid', 'cold & dry'))
+low_isolating_partition <- list('warm & dry', c('warm & humid', 'cold & humid', 'cold & dry'))
+
+tab_lookup <- list(
+  "70" = probs_table_70,
+  "85" = probs_table_85,
+  "98" = probs_table_98
+)
+
+TC_lookup <- list(
+  Comp = c("warm & humid", "warm & dry"),
+  High = "warm & humid",
+  Low  = "warm & dry"
+)
+
+discrete_partition_lookup <- list(
+  Comp = compressed_partition,
+  High = discrete_partition,
+  Low  = discrete_partition
+)
+
+isolating_partition_lookup <- list(
+  Comp = compressed_partition,
+  High = high_isolating_partition,
+  Low  = low_isolating_partition
+)
+
+MF_partition_lookup <- list(
+  Comp = list(compressed_partition),
+  High = list(high_isolating_partition, discrete_partition),
+  Low  = list(low_isolating_partition, discrete_partition)
+)
+
+lookup <- function(table, keys) {
+  bad <- setdiff(unique(keys), names(table))
+  if (length(bad)) stop("unexpected key(s): ", paste(bad, collapse = ", "))
+  unname(table[keys])
+}
+
+# manually defined, only for visualisation!
+p <- .1
+MF_weights <- c(0.634, 0.366)
+
+
+KLexp1 <- KLexp1 |>
+  mutate(
+    kind      = as.character(claim_kind),
+    tab       = lookup(tab_lookup, as.character(x_val)),
+    TC_value  = lookup(TC_lookup, kind),
+    part_disc = lookup(discrete_partition_lookup, kind),
+    part_iso  = lookup(isolating_partition_lookup, kind),
+    part_MF   = lookup(MF_partition_lookup, kind),
+
+    CS_KL_discrete  = map2_dbl(tab, part_disc, \(t, p) CS_KL(t, p)),
+    CS_KL_isolating = map2_dbl(tab, part_iso,  \(t, p) CS_KL(t, p)),
+    CS_MF           = map2_dbl(tab, part_MF,   \(t, pl) CS_MF(t, pl, MF_weights)), # we don't use this column for the actual model fit because here we need to specify the weights but we want to get the weights from the fit. This is only for visualisation
+    PMI             = map2_dbl(tab, TC_value,  \(t, tc) PMI(t, tc, "blue wings")),
+    NSM             = map2_dbl(tab, TC_value,  \(t, tc) NSM(t, tc, "blue wings")),
+    CESM = 0 #TODO
+  ) |>
+  mutate(response_ord = factor(participant_response, levels = -3:3, ordered = TRUE)) |>
+  select(-kind, -tab, -TC_value, -part_disc, -part_iso, -part_MF)
+
+glimpse(KLexp1)
+
+```
+
+We can now make a plot which corresponds to Fig. 2 in the paper:
+
+```{r KL-exp1-fig2}
+KLexp1 |>
+  filter(claim_kind != "Low") |>
+  ggplot(aes(x = factor(x_val), y = participant_response, fill = claim_kind)) +
+  stat_summary(
+    fun = mean,
+    geom = "col",
+    width = 0.6,
+    position = position_dodge(width = 0.7)
+  ) +
+  stat_summary(
+    fun.data = mean_se,
+    geom = "errorbar",
+    width = 0.2,
+    position = position_dodge(width = 0.7)
+  ) +
+  scale_y_continuous(breaks = 0:3) +
+  coord_cartesian(ylim = c(0, 3)) +
+  labs(
+    x = "x (corresponds to loss level)",
+    y = "Mean Evaluation of Causal Claim",
+    fill = "Causal claim kind",
+    title = "Participant data (Fig. 2. from KL (2024))"
+  ) +
+  theme_minimal()
+```
+
+However, that plot does not show the condition 'low'. Below is all the data visualised:
+
+```{r KL-exp1-fig2-with-low}
+KLexp1_plot <- KLexp1 |>
+  ggplot(aes(x = factor(x_val), y = participant_response, fill = claim_kind)) +
+  stat_summary(
+    fun = mean,
+    geom = "col",
+    width = 0.6,
+    position = position_dodge(width = 0.7)
+  ) +
+  stat_summary(
+    fun.data = mean_se,
+    geom = "errorbar",
+    width = 0.2,
+    position = position_dodge(width = 0.7)
+  ) +
+  scale_y_continuous(breaks = 0:3) +
+  coord_cartesian(ylim = c(0, 3)) +
+  labs(
+    x = "x (corresponds to loss level)",
+    y = "Mean Evaluation of Causal Claim",
+    fill = "Causal claim kind",
+    title = "Participant data (Fig. 2. from KL (2024) w/ Low added)"
+  ) +
+  theme_minimal()
+KLexp1data <- KLexp1
+KLexp1_plot
+```
+
+To get an idea of how well the measures fit visually, we compare participant date (first row) to all candidate measures:
+
+```{r outputs-plot}
+#| fig-height: 12
+plot_measure <- function(data, measure, title = measure, y_lab = "Measure\noutput") {
+  data |>
+    ggplot(aes(x = factor(x_val), y = .data[[measure]], fill = claim_kind)) +
+    stat_summary(
+      fun = mean,
+      geom = "col",
+      width = 0.6,
+      position = position_dodge(width = 0.7)
+    ) +
+  scale_y_continuous(breaks = scales::breaks_width(0.1)) +
+    labs(
+      x = "x (corresponds to loss level)",
+      y = y_lab,
+      fill = "Causal claim kind",
+      title = title
+    ) +
+    theme_minimal()
+}
+
+KL_data_plot  <- plot_measure(KLexp1, "participant_response",  "Responses from participant (KL exp1)")
+KL_discrete_plot  <- plot_measure(KLexp1, "CS_KL_discrete",  "CS_KL w/ discrete partitioning ")
+KL_isolating_plot <- plot_measure(KLexp1, "CS_KL_isolating", "CS_KL w/ isolating partitioning")
+MF_plot <- plot_measure(
+  KLexp1, "CS_MF",
+  paste0(
+    "Values from CS_MF  (manually specified weights: isolating ", toString(MF_weights[1]),
+    ", discrete ", toString(MF_weights[2]), ")"
+  )
+)
+PMI_plot <- plot_measure(KLexp1, "PMI", "PMI")
+NSM_plot <- plot_measure(KLexp1, "NSM", "NSM")
+CESM_plot <- plot_measure(KLexp1, "CESM", "CESM")
+
+((KLexp1_plot + labs(y = "Mean Evaluation\nof Causal Claim")) /
+  KL_discrete_plot /
+  KL_isolating_plot /
+  MF_plot /
+  PMI_plot /
+  NSM_plot/
+  CESM_plot) +
+  plot_layout(guides = "collect", axis_titles = "collect_x") &
+  theme(legend.position = "bottom")
+
+
+library(patchwork)
+
+kl_top <- KLexp1_plot + labs(title = "KL Exp1 participant data",y = "Mean Evaluation\nof Causal Claim")
+
+others <- list(
+  KL_discrete  = KL_discrete_plot,
+  KL_isolating = KL_isolating_plot,
+  MF           = MF_plot,
+  PMI          = PMI_plot,
+  NSM          = NSM_plot,
+  CESM         = CESM_plot
+)
+
+for (nm in names(others)) {
+  p <- (kl_top / others[[nm]]) +
+    plot_layout(guides = "collect", axis_titles = "collect_x") &
+    theme(legend.position = "bottom")
+
+  ggsave(paste0("KLexp1_vs_", nm, ".png"), p, width = 10, height = 5)
+}
+```
+
+### Fitting cumulative logistic regression
+
+Each person gives ratings to a compressed, high, and low sentence.
+For each measure we regress an response on a scale on the value given by the measure with a per participant intercept.
+
+```{r KLexp1-fit-setup}
+#| code-fold: false
+
+fit_ordinal <- function(formula, name, data, prior = NULL) {
+  brm(
+    formula,
+    data = data,
+    family = cumulative(),
+    prior = prior,
+    save_pars = save_pars(all = TRUE),
+    file = file.path("models", name),
+    file_refit = "on_change"
+  )
+}
+
+# Strip attributes and environments so the fingerprint is stable across sessions
+stable_data <- function(d) {
+  lapply(as.list(d), \(x) if (is.factor(x)) as.character(x) else as.vector(x))
+}
+
+cache_on_change <- function(name, inputs, compute) {
+  path <- file.path("models", paste0(name, ".rds"))
+  fingerprint <- vapply(inputs, rlang::hash, character(1))
+
+  if (file.exists(path)) {
+    saved <- readRDS(path)
+    if (identical(saved$fingerprint, fingerprint)) return(saved$result)
+    changed <- names(fingerprint)[saved$fingerprint[names(fingerprint)] != fingerprint]
+    message(name, ": recomputing because these changed: ",
+            paste(changed, collapse = ", "))
+  } else {
+    message(name, ": no saved file at ", normalizePath(path, mustWork = FALSE))
+  }
+
+  result <- compute()
+  saveRDS(list(result = result, fingerprint = fingerprint), path)
+  result
+}
+
+folds_on_change <- function(name, pid, K = 10) {
+  cache_on_change(
+    name,
+    inputs = list(pid = as.character(pid), K = K),
+    compute = \() loo::kfold_split_grouped(K = K, x = pid)
+  )
+}
+
+kfold_on_change <- function(fit, name, folds) {
+  cache_on_change(
+    name,
+    inputs = list(model = as.character(stancode(fit)),
+                  data  = stable_data(fit$data),
+                  folds = as.vector(folds)),
+    compute = \() kfold(fit, folds = folds)
+  )
+}
+
+loo_on_change <- function(fit, name) {
+  cache_on_change(
+    name,
+    inputs = list(model = as.character(stancode(fit)),
+                  data  = stable_data(fit$data)),
+    compute = \() loo(fit, cores = 1)
+  )
+}
+
+cs_sd <- sd(c(KLexp1$CS_KL_discrete, KLexp1$CS_KL_isolating))
+
+KLexp1 <- KLexp1 |>
+  mutate(
+    discrete_s  = CS_KL_discrete / cs_sd,
+    isolating_s = CS_KL_isolating / cs_sd,
+    PMI_s       = PMI / sd(PMI),
+    NSM_s       = NSM / sd(NSM)
+  )
+
+KLexp1_formulas <- list(
+  discrete  = response_ord ~ discrete_s + (1 | pid),
+  isolating = response_ord ~ isolating_s + (1 | pid),
+  mixture   = response_ord ~ discrete_s + isolating_s + (1 | pid),
+  PMI       = response_ord ~ PMI_s + (1 | pid),
+  NSM       = response_ord ~ NSM_s + (1 | pid)
+)
+
+KLexp1_priors <- list(
+  discrete  = prior(normal(0, 2), class = "b"),
+  isolating = prior(normal(0, 2), class = "b"),
+  mixture = prior(normal(0, 2), class = "b"),
+  PMI             = prior(normal(0, 2), class = "b"),
+  NSM             = prior(normal(0, 2), class = "b")
+  # CESM          = response_ord ~ CESM + (1 | pid)
+)
+```
+
+<details>
+<summary>See model fits</summary>
+
+```{r KLexp1-fits}
+KLexp1_fits <- imap(
+  KLexp1_formulas,
+  \(f, nm) fit_ordinal(
+    f,
+    paste0("KLexp1_fit_", nm),
+    data  = KLexp1,
+    prior = KLexp1_priors[[nm]]
+  )
+) |>s
+  compact()
+
+iwalk(KLexp1_fits, \(fit, nm) {
+  cat("\n\n====", nm, "====\n")
+  print(summary(fit))
+})
+```
+
+</details>
+
+#### Model comparison (LOO)
+
+We try two kinds of loo comparisons: standard and kfold. With kfold, we  look at how well the model predicts data it hasn't seen by holding out one of the folds and using the rest.
+
+kfold:
+```{r}
+folds <- folds_on_change("KLexp1f_folds", KLexp1$pid)
+
+kfolds <- imap(
+  KLexp1_fits,
+  \(fit, nm) kfold_on_change(fit, paste0("KLexp1_kfold_", nm), folds)
+)
+
+loo_compare(kfolds)
+```
+
+standard:
+```{r}
+loos <- imap(
+  KLexp1_fits,
+  \(fit, nm) loo_on_change(fit, paste0("KLexp1_loo_", nm))
+)
+
+loo_compare(loos)
+map(loos, pareto_k_table)
+```
+
+Next, we look at the mixture parameters on the fitted $CS_MF$ measure:
+```{r}
+draws <- as_draws_df(KLexp1_fits$mixture)
+p_draws <- draws$b_discrete_s / (draws$b_discrete_s + draws$b_isolating_s)
+
+median(p_draws)
+quantile(p_draws, c(0.025, 0.975))
+mean(sign(draws$b_discrete_s) == sign(draws$b_isolating_s))
+
+```
+
+The best-fitting mixture placed a weight of 0.36 on discrete and 0.64 on isolating (95% CrI for the discrete weight: -0.07 to 0.56). The two slopes had the same sign with a posterior probability of .96.
+
+**Lambert's z-score**
+```{r}
+#| code-fold: false
+
+```
+
+### No-low test - fitting cumulative logistic regression
+
+As an experiment, we also fit all the previous models to a dataset that does not contain *Low* sentences to match how how Fig. 2. in the original paper is ommitting them in the plot.
+
+```{r fit-no-low-setup}
+#| code-summary: "Setup"
+KLexp1_no_low <- KLexp1 |>
+  filter(claim_kind != 'Low')
+```
+
+<details>
+<summary>See model fits</summary>
+
+```{r KLexp1-no-low-fits}
+KLexp1_fits_no_low <- imap(
+  KLexp1_formulas,
+  \(f, nm) fit_ordinal(
+    f,
+    paste0("KLexp1_no_low_fit_", nm),
+    data  = KLexp1_no_low,
+    prior = KLexp1_priors[[nm]]
+  )
+) |>
+  compact()
+
+iwalk(KLexp1_fits_no_low, \(fit, nm) {
+  cat("\n\n====", nm, "====\n")
+  print(summary(fit))
+})
+```
+
+</details>
+
+#### Model comparison (LOO)
+
+We try two kinds of loo comparisons: standard and kfold. With kfold, we  look at how well the model predicts data it hasn't seen by holding out one of the folds and using the rest.
+
+kfold:
+```{r}
+folds_no_low <- folds_on_change("KLexp1_no_low_folds", KLexp1_no_low$pid)
+
+kfolds_no_low <- imap(
+  KLexp1_fits_no_low,
+  \(fit, nm) kfold_on_change(fit, paste0("KLexp1_no_low_kfold_", nm), folds_no_low)
+)
+
+loo_compare(kfolds_no_low)
+```
+
+standard:
+```{r}
+loos_no_low <- imap(
+  KLexp1_fits_no_low,
+  \(fit, nm) loo_on_change(fit, paste0("KLexp1_no_low_loo_", nm))
+)
+
+loo_compare(loos_no_low)
+map(loos_no_low, pareto_k_table)
+```
+
+Next, we look at the mixture parameters on the fitted $CS_MF$ measure:
+```{r}
+draws_no_low <- as_draws_df(KLexp1_fits_no_low$mixture)
+p_draws_no_low <- draws_no_low$b_discrete_s / (draws_no_low$b_discrete_s + draws_no_low$b_isolating_s)
+
+median(p_draws_no_low)
+quantile(p_draws_no_low, c(0.025, 0.975))
+mean(sign(draws_no_low$b_discrete_s) == sign(draws_no_low$b_isolating_s))
+
+```
+
+## 2. Kinney and Lombrozo (2024): Experiment 2
+
+```{r KL-exp2-wrangling}
+#| code-summary: "Data Wrangling"
+
+rawexp2 <- read_csv(
+  "KinneyLombrozo2024/Data/study_2_data.csv",
+  col_types = cols(.default = col_character())
+)
+
+# glue('Raw data: {nrow(rawexp2)} rows, {ncol(rawexp2)} columns.')
+
+# Drop the two Qualtrics label rows (question text and ImportId).
+KLexp2df <- rawexp2 |> slice(-(1:2))
+
+# Keep only participants who passed the comprehension check for their
+# vignette. (%in% treats NA as a non-match, mirroring the original logic.)
+#
+# NOTE — bug fix: the original notebook looped over `range(2, len(data))`
+# AFTER dropping two rows, so the final two participants in the file were
+# never checked and were retained regardless of their comprehension-check
+# answers. Here every participant is checked. If those last two rows
+# happened to fail the check, sample sizes will differ slightly from the
+# original output.
+KLexp2df <- KLexp2df |>
+  filter(
+    D_CompCheck %in%
+      "Drol" |
+      B_CompCheck %in% "Bricofly" |
+      C_CompCheck %in% "Chapagite"
+  )
+
+# glue('After comprehension check: {nrow(KLexp2df)} rows, {ncol(KLexp2df)} columns.')
+
+# Remove all data from participants who rated any of the poor ("Bad")
+# causal claims positively (i.e., gave a rating of 0, 1, 2, or 3).
+# This replaces the original notebook's 54 near-identical filtering loops.
+# As in the original, missing values do not trigger exclusion.
+bad_cols <- grep(
+  "^[BCD]_(Prop|Stab)(Comp|High|Low)Bad(55|85|98)_1$",
+  names(KLexp2df),
+  value = TRUE
+)
+stopifnot(length(bad_cols) == 54)
+
+KLexp2df <- KLexp2df |>
+  filter(!if_any(all_of(bad_cols), \(x) x %in% c("0", "1", "2", "3"))) |>
+  mutate(pid = row_number())
+
+# glue('After bad claim filtering: {nrow(KLexp2df)} rows, {ncol(KLexp2df)} columns.')
+
+exp_cols <- grep("^[BCD]_(Prop|Stab)", names(KLexp2df), value = TRUE)
+
+KLexp2_long <- KLexp2df |>
+  pivot_longer(
+    all_of(exp_cols),
+    names_to = c(
+      "prefix",
+      "compression_kind",
+      "claim_kind",
+      "claim_valence",
+      "x_val"
+    ),
+    names_pattern = "^([BCD])_(Prop|Stab)(Comp|High|Low)(Good|Bad)(55|85|98)_1$",
+    names_transform = list(x_val = as.integer, rating = as.integer),
+    values_to = "rating",
+    values_transform = list(rating = as.integer),
+    values_drop_na = TRUE
+  )
+
+KLexp2 <- KLexp2_long |>
+  filter(claim_valence == "Good") |>
+  rename(
+    vignette = Vignette,
+    participant_response = rating
+  ) |>
+  mutate(
+    compression_kind = factor(compression_kind, levels = c("Prop", "Stab")),
+    claim_kind = factor(claim_kind, levels = c("Comp", "High", "Low")),
+    pid = factor(pid)
+  ) |>
+  select(
+    pid,
+    vignette,
+    compression_kind,
+    claim_kind,
+    x_val,
+    participant_response
+  )
+```
+
+
+## 3. CausalAttribInference: Experiment 1
+## 4. CausalAttribInference: Experiment 2
+## 5. CausalAttribInference: Experiment 3
+
+
+# PluralCause project intermission
+
+```{r}
+library(tidyverse)
+library(patchwork)
+
+dodgewidth <- 0.1
+ref <- "Prop"   # reference level (raw data value)
+
+compression_labels <- c(
+  Prop = "Prop.",
+  Stab = "Stab."
+)
+
+claim_title <- "Claim type"   # legend title (renames claim_kind)
+
+# ---- Plot function: returns the two plots separately ----
+make_plots <- function(data, title) {
+  data <- data |>
+    mutate(compression_kind = factor(compression_kind,
+                                     levels = names(compression_labels))) |>
+    group_by(claim_kind) |>
+    mutate(resp_rel = participant_response -
+             mean(participant_response[compression_kind == ref], na.rm = TRUE)) |>
+    ungroup()
+
+  pd <- position_dodge(width = dodgewidth)
+
+  shared <- list(
+    stat_summary(fun = mean, geom = "line", linewidth = 1, position = pd),
+    stat_summary(fun.data = mean_se, position = pd),
+    scale_x_discrete(labels = compression_labels),
+    scale_color_discrete(name = claim_title),
+    labs(x = "Compression kind")
+  )
+
+p_raw <- ggplot(data, aes(compression_kind, participant_response,
+                          color = claim_kind, group = claim_kind)) +
+  shared +
+  labs(y = "Participant response",
+       title = title,
+       subtitle = "split by value of x (different loss levels)") +
+  coord_cartesian(ylim = c(0, 3)) +
+  scale_y_continuous(breaks = seq(0, 3, by = 0.5)) +
+  facet_grid(. ~ x_val) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1))
+
+
+  p_rel <- ggplot(data, aes(compression_kind, resp_rel,
+                            color = claim_kind, group = claim_kind)) +
+    geom_hline(yintercept = 0, linetype = "dashed", color = "grey60") +
+    shared +
+    labs(y = paste("Response relative to\n", compression_labels[[ref]]),
+         title = paste(title, "(relative)"))
+
+  list(raw = p_raw, rel = p_rel)
+}
+
+exp1 <- make_plots(KLexp1, "KL Experiment 1")
+exp2 <- make_plots(KLexp2, "KL Experiment 2")
+
+# ---- Top row: responses; bottom row: relative ----
+raw_plot <- (exp1$raw | exp2$raw)+
+  plot_layout(guides = "collect", axis_titles = "collect")
+raw_plot
+ggsave("PluralCauseKLexp1exp2_raw.png", raw_plot, width = 8, height = 5, dpi = 300)
+
+relative_plot <- (exp1$rel | exp2$rel) +
+  plot_layout(guides = "collect", axis_titles = "collect")
+# relative_plot
+ggsave("PluralCauseKLexp1exp2_relative.png", relative_plot, width = 8, height = 5, dpi = 300)
+```
