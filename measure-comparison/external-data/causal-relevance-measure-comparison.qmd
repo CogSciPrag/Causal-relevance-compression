@@ -35,6 +35,7 @@ library(knitr)
 library(faintr)
 library(cspplot)
 library(patchwork)
+library(here)
 
 # these options help Stan run faster
 options(mc.cores = parallel::detectCores(), brms.backend = "cmdstanr")
@@ -748,7 +749,7 @@ We then add predictions given by the different measures on each trial, fit cumul
 #| code-summary: "Data Wrangling"
 
 rawexp1 <- read_csv(
-  "KinneyLombrozo2024/Data/study_1_data.csv",
+  here("measure-comparison/external-data/datasets/KinneyLombrozo2024/data/study_1_data.csv"),
   col_types = cols(.default = col_character())
 )
 
@@ -1043,7 +1044,7 @@ fit_ordinal <- function(formula, name, data, prior = NULL) {
     family = cumulative(),
     prior = prior,
     save_pars = save_pars(all = TRUE),
-    file = file.path("models", name),
+    file = here("measure-comparison/external-data/models", name),
     file_refit = "on_change"
   )
 }
@@ -1054,7 +1055,7 @@ stable_data <- function(d) {
 }
 
 cache_on_change <- function(name, inputs, compute) {
-  path <- file.path("models", paste0(name, ".rds"))
+  path <- here("measure-comparison/external-data/models", paste0(name, ".rds"))
   fingerprint <- vapply(inputs, rlang::hash, character(1))
 
   if (file.exists(path)) {
@@ -1139,7 +1140,7 @@ KLexp1_fits <- imap(
     data  = KLexp1,
     prior = KLexp1_priors[[nm]]
   )
-) |>s
+) |>
   compact()
 
 iwalk(KLexp1_fits, \(fit, nm) {
@@ -1272,90 +1273,90 @@ mean(sign(draws_no_low$b_discrete_s) == sign(draws_no_low$b_isolating_s))
 ```{r KL-exp2-wrangling}
 #| code-summary: "Data Wrangling"
 
-rawexp2 <- read_csv(
-  "KinneyLombrozo2024/Data/study_2_data.csv",
-  col_types = cols(.default = col_character())
-)
+# rawexp2 <- read_csv(
+#   here("measure-comparison/external-data/datasets/KinneyLombrozo2024/data/study_2_data.csv"),
+#   col_types = cols(.default = col_character())
+# )
 
-# glue('Raw data: {nrow(rawexp2)} rows, {ncol(rawexp2)} columns.')
+# # glue('Raw data: {nrow(rawexp2)} rows, {ncol(rawexp2)} columns.')
 
-# Drop the two Qualtrics label rows (question text and ImportId).
-KLexp2df <- rawexp2 |> slice(-(1:2))
+# # Drop the two Qualtrics label rows (question text and ImportId).
+# KLexp2df <- rawexp2 |> slice(-(1:2))
 
-# Keep only participants who passed the comprehension check for their
-# vignette. (%in% treats NA as a non-match, mirroring the original logic.)
-#
-# NOTE — bug fix: the original notebook looped over `range(2, len(data))`
-# AFTER dropping two rows, so the final two participants in the file were
-# never checked and were retained regardless of their comprehension-check
-# answers. Here every participant is checked. If those last two rows
-# happened to fail the check, sample sizes will differ slightly from the
-# original output.
-KLexp2df <- KLexp2df |>
-  filter(
-    D_CompCheck %in%
-      "Drol" |
-      B_CompCheck %in% "Bricofly" |
-      C_CompCheck %in% "Chapagite"
-  )
+# # Keep only participants who passed the comprehension check for their
+# # vignette. (%in% treats NA as a non-match, mirroring the original logic.)
+# #
+# # NOTE — bug fix: the original notebook looped over `range(2, len(data))`
+# # AFTER dropping two rows, so the final two participants in the file were
+# # never checked and were retained regardless of their comprehension-check
+# # answers. Here every participant is checked. If those last two rows
+# # happened to fail the check, sample sizes will differ slightly from the
+# # original output.
+# KLexp2df <- KLexp2df |>
+#   filter(
+#     D_CompCheck %in%
+#       "Drol" |
+#       B_CompCheck %in% "Bricofly" |
+#       C_CompCheck %in% "Chapagite"
+#   )
 
-# glue('After comprehension check: {nrow(KLexp2df)} rows, {ncol(KLexp2df)} columns.')
+# # glue('After comprehension check: {nrow(KLexp2df)} rows, {ncol(KLexp2df)} columns.')
 
-# Remove all data from participants who rated any of the poor ("Bad")
-# causal claims positively (i.e., gave a rating of 0, 1, 2, or 3).
-# This replaces the original notebook's 54 near-identical filtering loops.
-# As in the original, missing values do not trigger exclusion.
-bad_cols <- grep(
-  "^[BCD]_(Prop|Stab)(Comp|High|Low)Bad(55|85|98)_1$",
-  names(KLexp2df),
-  value = TRUE
-)
-stopifnot(length(bad_cols) == 54)
+# # Remove all data from participants who rated any of the poor ("Bad")
+# # causal claims positively (i.e., gave a rating of 0, 1, 2, or 3).
+# # This replaces the original notebook's 54 near-identical filtering loops.
+# # As in the original, missing values do not trigger exclusion.
+# bad_cols <- grep(
+#   "^[BCD]_(Prop|Stab)(Comp|High|Low)Bad(55|85|98)_1$",
+#   names(KLexp2df),
+#   value = TRUE
+# )
+# stopifnot(length(bad_cols) == 54)
 
-KLexp2df <- KLexp2df |>
-  filter(!if_any(all_of(bad_cols), \(x) x %in% c("0", "1", "2", "3"))) |>
-  mutate(pid = row_number())
+# KLexp2df <- KLexp2df |>
+#   filter(!if_any(all_of(bad_cols), \(x) x %in% c("0", "1", "2", "3"))) |>
+#   mutate(pid = row_number())
 
-# glue('After bad claim filtering: {nrow(KLexp2df)} rows, {ncol(KLexp2df)} columns.')
+# # glue('After bad claim filtering: {nrow(KLexp2df)} rows, {ncol(KLexp2df)} columns.')
 
-exp_cols <- grep("^[BCD]_(Prop|Stab)", names(KLexp2df), value = TRUE)
+# exp_cols <- grep("^[BCD]_(Prop|Stab)", names(KLexp2df), value = TRUE)
 
-KLexp2_long <- KLexp2df |>
-  pivot_longer(
-    all_of(exp_cols),
-    names_to = c(
-      "prefix",
-      "compression_kind",
-      "claim_kind",
-      "claim_valence",
-      "x_val"
-    ),
-    names_pattern = "^([BCD])_(Prop|Stab)(Comp|High|Low)(Good|Bad)(55|85|98)_1$",
-    names_transform = list(x_val = as.integer, rating = as.integer),
-    values_to = "rating",
-    values_transform = list(rating = as.integer),
-    values_drop_na = TRUE
-  )
+# KLexp2_long <- KLexp2df |>
+#   pivot_longer(
+#     all_of(exp_cols),
+#     names_to = c(
+#       "prefix",
+#       "compression_kind",
+#       "claim_kind",
+#       "claim_valence",
+#       "x_val"
+#     ),
+#     names_pattern = "^([BCD])_(Prop|Stab)(Comp|High|Low)(Good|Bad)(55|85|98)_1$",
+#     names_transform = list(x_val = as.integer, rating = as.integer),
+#     values_to = "rating",
+#     values_transform = list(rating = as.integer),
+#     values_drop_na = TRUE
+#   )
 
-KLexp2 <- KLexp2_long |>
-  filter(claim_valence == "Good") |>
-  rename(
-    vignette = Vignette,
-    participant_response = rating
-  ) |>
-  mutate(
-    compression_kind = factor(compression_kind, levels = c("Prop", "Stab")),
-    claim_kind = factor(claim_kind, levels = c("Comp", "High", "Low")),
-    pid = factor(pid)
-  ) |>
-  select(
-    pid,
-    vignette,
-    compression_kind,
-    claim_kind,
-    x_val,
-    participant_response
-  )
+# KLexp2 <- KLexp2_long |>
+#   filter(claim_valence == "Good") |>
+#   rename(
+#     vignette = Vignette,
+#     participant_response = rating
+#   ) |>
+#   mutate(
+#     compression_kind = factor(compression_kind, levels = c("Prop", "Stab")),
+#     claim_kind = factor(claim_kind, levels = c("Comp", "High", "Low")),
+#     pid = factor(pid)
+#   ) |>
+#   select(
+#     pid,
+#     vignette,
+#     compression_kind,
+#     claim_kind,
+#     x_val,
+#     participant_response
+#   )
 ```
 
 
@@ -1367,72 +1368,72 @@ KLexp2 <- KLexp2_long |>
 # PluralCause project intermission
 
 ```{r}
-library(tidyverse)
-library(patchwork)
+# library(tidyverse)
+# library(patchwork)
 
-dodgewidth <- 0.1
-ref <- "Prop"   # reference level (raw data value)
+# dodgewidth <- 0.1
+# ref <- "Prop"   # reference level (raw data value)
 
-compression_labels <- c(
-  Prop = "Prop.",
-  Stab = "Stab."
-)
+# compression_labels <- c(
+#   Prop = "Prop.",
+#   Stab = "Stab."
+# )
 
-claim_title <- "Claim type"   # legend title (renames claim_kind)
+# claim_title <- "Claim type"   # legend title (renames claim_kind)
 
-# ---- Plot function: returns the two plots separately ----
-make_plots <- function(data, title) {
-  data <- data |>
-    mutate(compression_kind = factor(compression_kind,
-                                     levels = names(compression_labels))) |>
-    group_by(claim_kind) |>
-    mutate(resp_rel = participant_response -
-             mean(participant_response[compression_kind == ref], na.rm = TRUE)) |>
-    ungroup()
+# # ---- Plot function: returns the two plots separately ----
+# make_plots <- function(data, title) {
+#   data <- data |>
+#     mutate(compression_kind = factor(compression_kind,
+#                                      levels = names(compression_labels))) |>
+#     group_by(claim_kind) |>
+#     mutate(resp_rel = participant_response -
+#              mean(participant_response[compression_kind == ref], na.rm = TRUE)) |>
+#     ungroup()
 
-  pd <- position_dodge(width = dodgewidth)
+#   pd <- position_dodge(width = dodgewidth)
 
-  shared <- list(
-    stat_summary(fun = mean, geom = "line", linewidth = 1, position = pd),
-    stat_summary(fun.data = mean_se, position = pd),
-    scale_x_discrete(labels = compression_labels),
-    scale_color_discrete(name = claim_title),
-    labs(x = "Compression kind")
-  )
+#   shared <- list(
+#     stat_summary(fun = mean, geom = "line", linewidth = 1, position = pd),
+#     stat_summary(fun.data = mean_se, position = pd),
+#     scale_x_discrete(labels = compression_labels),
+#     scale_color_discrete(name = claim_title),
+#     labs(x = "Compression kind")
+#   )
 
-p_raw <- ggplot(data, aes(compression_kind, participant_response,
-                          color = claim_kind, group = claim_kind)) +
-  shared +
-  labs(y = "Participant response",
-       title = title,
-       subtitle = "split by value of x (different loss levels)") +
-  coord_cartesian(ylim = c(0, 3)) +
-  scale_y_continuous(breaks = seq(0, 3, by = 0.5)) +
-  facet_grid(. ~ x_val) +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1))
+# p_raw <- ggplot(data, aes(compression_kind, participant_response,
+#                           color = claim_kind, group = claim_kind)) +
+#   shared +
+#   labs(y = "Participant response",
+#        title = title,
+#        subtitle = "split by value of x (different loss levels)") +
+#   coord_cartesian(ylim = c(0, 3)) +
+#   scale_y_continuous(breaks = seq(0, 3, by = 0.5)) +
+#   facet_grid(. ~ x_val) +
+#   theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1))
 
 
-  p_rel <- ggplot(data, aes(compression_kind, resp_rel,
-                            color = claim_kind, group = claim_kind)) +
-    geom_hline(yintercept = 0, linetype = "dashed", color = "grey60") +
-    shared +
-    labs(y = paste("Response relative to\n", compression_labels[[ref]]),
-         title = paste(title, "(relative)"))
+#   p_rel <- ggplot(data, aes(compression_kind, resp_rel,
+#                             color = claim_kind, group = claim_kind)) +
+#     geom_hline(yintercept = 0, linetype = "dashed", color = "grey60") +
+#     shared +
+#     labs(y = paste("Response relative to\n", compression_labels[[ref]]),
+#          title = paste(title, "(relative)"))
 
-  list(raw = p_raw, rel = p_rel)
-}
+#   list(raw = p_raw, rel = p_rel)
+# }
 
-exp1 <- make_plots(KLexp1, "KL Experiment 1")
-exp2 <- make_plots(KLexp2, "KL Experiment 2")
+# exp1 <- make_plots(KLexp1, "KL Experiment 1")
+# exp2 <- make_plots(KLexp2, "KL Experiment 2")
 
-# ---- Top row: responses; bottom row: relative ----
-raw_plot <- (exp1$raw | exp2$raw)+
-  plot_layout(guides = "collect", axis_titles = "collect")
-raw_plot
-ggsave("PluralCauseKLexp1exp2_raw.png", raw_plot, width = 8, height = 5, dpi = 300)
+# # ---- Top row: responses; bottom row: relative ----
+# raw_plot <- (exp1$raw | exp2$raw)+
+#   plot_layout(guides = "collect", axis_titles = "collect")
+# raw_plot
+# ggsave("PluralCauseKLexp1exp2_raw.png", raw_plot, width = 8, height = 5, dpi = 300)
 
-relative_plot <- (exp1$rel | exp2$rel) +
-  plot_layout(guides = "collect", axis_titles = "collect")
-# relative_plot
-ggsave("PluralCauseKLexp1exp2_relative.png", relative_plot, width = 8, height = 5, dpi = 300)
+# relative_plot <- (exp1$rel | exp2$rel) +
+#   plot_layout(guides = "collect", axis_titles = "collect")
+# # relative_plot
+# ggsave("PluralCauseKLexp1exp2_relative.png", relative_plot, width = 8, height = 5, dpi = 300)
 ```
