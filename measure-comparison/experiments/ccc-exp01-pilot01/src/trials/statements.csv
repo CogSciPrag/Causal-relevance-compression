@@ -1,0 +1,37 @@
+vignette,measure,item,statement
+Drol,Prop,CompGood,Planting Drol in high-mineral soil causes them to have bumpy stems.
+Drol,Prop,HighGood,"Planting Drol in high-mineral, high-sodium soil causes them to have bumpy stems."
+Drol,Prop,LowGood,"Planting Drol in high-mineral, low-sodium soil causes them to have bumpy stems."
+Drol,Prop,CompBad,Planting Drol in low-mineral soil causes them to have bumpy stems.
+Drol,Prop,HighBad,"Planting Drol in low-mineral, high-sodium soil causes them to have bumpy stems."
+Drol,Prop,LowBad,"Planting Drol in low-mineral, low-sodium soil causes them to have bumpy stems."
+Drol,Stab,CompGood,Planting Drol in high-mineral soil causes them to have bumpy stems.
+Drol,Stab,HighGood,Planting Drol in high-mineral soil and watering them with salty water causes them to have bumpy stems.
+Drol,Stab,LowGood,Planting Drol in high-mineral soil and watering them with fresh water causes them to have bumpy stems.
+Drol,Stab,CompBad,Planting Drol in low-mineral soil causes them to have bumpy stems.
+Drol,Stab,HighBad,Planting Drol in low-mineral soil and watering them with salty water causes them to have bumpy stems.
+Drol,Stab,LowBad,Planting Drol in low-mineral soil and watering them with fresh water causes them to have bumpy stems.
+Bricofly,Prop,CompGood,Raising Bricofly larvae in a warm tank causes them to develop blue wings.
+Bricofly,Prop,HighGood,"Raising Bricofly larvae in a warm, humid tank causes them to develop blue wings."
+Bricofly,Prop,LowGood,"Raising Bricofly larvae in a warm, dry tank causes them to develop blue wings."
+Bricofly,Prop,CompBad,Raising Bricofly larvae in a cold tank causes them to develop blue wings.
+Bricofly,Prop,HighBad,"Raising Bricofly larvae in a cold, humid tank causes them to develop blue wings."
+Bricofly,Prop,LowBad,"Raising Bricofly larvae in a cold, dry tank causes them to develop blue wings."
+Bricofly,Stab,CompGood,Raising Bricofly larvae in a warm tank causes them to develop blue wings.
+Bricofly,Stab,HighGood,Raising Bricofly larvae in a warm tank and misting them with water causes them to develop blue wings.
+Bricofly,Stab,LowGood,Raising Bricofly larvae in a warm tank and blowing dry air onto them causes them to develop blue wings.
+Bricofly,Stab,CompBad,Raising Bricofly larvae in a cold tank causes them to develop blue wings.
+Bricofly,Stab,HighBad,Raising Bricofly larvae in a cold tank and misting them with water causes them to develop blue wings.
+Bricofly,Stab,LowBad,Raising Bricofly larvae in a cold tank and blowing dry air onto them causes them to develop blue wings.
+Chapagite,Prop,CompGood,Placing Chapagite rocks in warm water causes them to develop fissures.
+Chapagite,Prop,HighGood,"Placing Chapagite rocks in warm, salty water causes them to develop fissures."
+Chapagite,Prop,LowGood,"Placing Chapagite rocks in warm, fresh water causes them to develop fissures."
+Chapagite,Prop,CompBad,Placing Chapagite rocks in cold water causes them to develop fissures.
+Chapagite,Prop,HighBad,"Placing Chapagite rocks in cold, salty water causes them to develop fissures."
+Chapagite,Prop,LowBad,"Placing Chapagite rocks in cold, fresh water causes them to develop fissures."
+Chapagite,Stab,CompGood,Placing Chapagite rocks in warm water causes them to develop fissures.
+Chapagite,Stab,HighGood,Placing Chapagite rocks in warm water and wrapping them in a saline cloth causes them to develop fissures.
+Chapagite,Stab,LowGood,Placing Chapagite rocks in warm water and wrapping them in a plain cloth causes them to develop fissures.
+Chapagite,Stab,CompBad,Placing Chapagite rocks in cold water causes them to develop fissures.
+Chapagite,Stab,HighBad,Placing Chapagite rocks in cold water and wrapping them in a saline cloth causes them to develop fissures.
+Chapagite,Stab,LowBad,Placing Chapagite rocks in cold water and wrapping them with a plain cloth causes them to develop fissures.
