@@ -13,7 +13,7 @@ jobs:
       max-parallel: 1
       matrix:
         folder:
-          - ./
+          - ./measure-comparison/experiments/ccc-exp01-pilot01
 
     runs-on: ubuntu-latest
     steps:
