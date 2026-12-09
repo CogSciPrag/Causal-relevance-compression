@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bricofly Mock-up</title>
+<style>
+  :root {
+    --bg: #f6f5f1;
+    --card: #ffffff;
+    --ink: #1f2328;
+    --muted: #61666d;
+    --line: #dcdad3;
+    --accent: #414c76;
+    --accent-soft: #e5e7f1;
+    --pmi: #7a3f8f;
+    --pmi-soft: #f1e6f5;
+    --pow: #a85f17;
+    --pow-soft: #f8ecdf;
+    --bar: #7581b3;
+    /* CSP colours as in the PDF write-up (CSPstyles.sty); the two light ones are
+       one shade darker here so that they stay legible as text on white */
+    --c-warm:  #B22222;  /* shimmer-bright: warm, rice   */
+    --c-cold:  #5C7457;  /* fern-main:      cold, wheat  */
+    --c-humid: #D49735;  /* crayola-dark-2 (PDF: crayola-main #E2BA78): humid, oats */
+    --c-dry:   #66A3A3;  /* opal-dark-2    (PDF: opal-main #99C2C2):    dry, barley */
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #17191c; --card: #212429; --ink: #e8e6e1; --muted: #a2a7ad; --line: #3a3e45;
+      --accent: #b0b7d4; --accent-soft: #2c3142; --pmi: #c99ad8; --pmi-soft: #3a2d40;
+      --pow: #e3a465; --pow-soft: #403224; --bar: #969fc5;
+      --c-warm: #D17575; --c-cold: #8fa98a; --c-humid: #E2BA78; --c-dry: #99C2C2;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #17191c; --card: #212429; --ink: #e8e6e1; --muted: #a2a7ad; --line: #3a3e45;
+    --accent: #b0b7d4; --accent-soft: #2c3142; --pmi: #c99ad8; --pmi-soft: #3a2d40;
+    --pow: #e3a465; --pow-soft: #403224; --bar: #969fc5;
+    --c-warm: #D17575; --c-cold: #8fa98a; --c-humid: #E2BA78; --c-dry: #99C2C2;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 0 16px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 20px 0 10px; }
+  header h1 { font-size: 15px; font-weight: 600; margin: 0; color: var(--muted); letter-spacing: .02em; }
+  .toggle {
+    font: inherit; font-size: 14px; padding: 6px 14px; border-radius: 999px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--card); color: var(--ink);
+  }
+  .toggle[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+  .controls {
+    display: none; gap: 20px; align-items: center; flex-wrap: wrap; font-size: 13.5px; color: var(--muted);
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 16px; margin-bottom: 12px;
+  }
+  body.show-pred .controls { display: flex; }
+  .controls label { display: flex; align-items: center; gap: 8px; }
+  .controls input[type=range] { width: 130px; accent-color: var(--accent); }
+  .controls output { font-variant-numeric: tabular-nums; color: var(--ink); min-width: 2.6em; }
+  .legend { display: flex; gap: 14px; margin-left: auto; }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .legend .l-pmi::before { background: var(--pmi); }
+  .legend .l-pow::before { background: var(--pow); }
+  .slide { display: none; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 28px 32px 24px; }
+  .slide.active { display: block; }
+  .slide-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .tag { font-size: 13px; font-weight: 600; color: var(--accent); letter-spacing: .04em; text-transform: uppercase; }
+  .count { font-size: 13px; color: var(--muted); }
+  h2 { font-size: 20px; margin: 6px 0 16px; font-weight: 600; }
+  .info { display: grid; grid-template-columns: 1fr auto; gap: 32px; align-items: center; }
+  .facts { margin: 0; padding: 0; list-style: none; }
+  .facts li { padding: 7px 0; border-bottom: 1px dashed var(--line); }
+  .facts li:last-child { border-bottom: 0; }
+  .facts b.num { font-variant-numeric: tabular-nums; display: inline-block; min-width: 2.6em; }
+  .w { font-weight: 600; }
+  .w-warm, .w-rice { color: var(--c-warm); }
+  .w-cold, .w-wheat { color: var(--c-cold); }
+  .w-humid, .w-oats { color: var(--c-humid); }
+  .w-dry, .w-barley { color: var(--c-dry); }
+  .bars { display: grid; grid-template-columns: repeat(4, 48px); gap: 12px; align-items: end; height: 130px; border-bottom: 1px solid var(--line); }
+  .bar { background: var(--bar); border-radius: 4px 4px 0 0; position: relative; }
+  .bar span { position: absolute; top: -20px; left: -6px; right: -6px; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .bar-labels { display: grid; grid-template-columns: repeat(4, 48px); gap: 12px; font-size: 12.5px; text-align: center; margin-top: 4px; }
+  .grid2 { border-collapse: collapse; font-size: 14px; }
+  .grid2 th { font-weight: 600; padding: 4px 10px; }
+  .grid2 td { width: 74px; height: 54px; text-align: center; border: 1px solid var(--line); font-variant-numeric: tabular-nums; font-weight: 600; }
+  .question { margin: 26px 0 8px; font-weight: 600; }
+  .opt { border-top: 1px solid var(--line); padding: 12px 0; display: grid; grid-template-columns: 1fr 336px; gap: 20px; align-items: center; }
+  .opt-text { font-size: 15.5px; }
+  .scale-head { display: grid; grid-template-columns: 1fr 336px; gap: 20px; font-size: 12px; color: var(--muted); }
+  .scale-head div:last-child { display: flex; justify-content: space-between; }
+  .likert-wrap { position: relative; }
+  .likert { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+  .likert label {
+    display: flex; align-items: center; justify-content: center; height: 36px; border-radius: 8px;
+    border: 1px solid var(--line); cursor: pointer; font-size: 13px; color: var(--muted); user-select: none;
+  }
+  .likert input { position: absolute; opacity: 0; pointer-events: none; }
+  .likert input:checked + label { background: var(--accent); border-color: var(--accent); color: var(--card); font-weight: 600; }
+  .likert input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .pbars { display: none; margin-top: 8px; gap: 4px; }
+  body.show-pred .pbars { display: grid; }
+  .pb { display: grid; grid-template-columns: 44px 1fr 38px; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); }
+  .pb-t { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+  .pb-f { display: block; height: 100%; border-radius: 4px; transition: width .25s ease; }
+  .pb.pmi .pb-f { background: var(--pmi); }
+  .pb.pow .pb-f { background: var(--pow); }
+  .pb-v { text-align: right; font-variant-numeric: tabular-nums; }
+  .pb.best .pb-l, .pb.best .pb-v { font-weight: 700; color: var(--ink); }
+  .pred { display: none; margin-top: 6px; font-size: 12.5px; color: var(--muted); gap: 8px; flex-wrap: wrap; }
+  body.show-pred .pred { display: flex; }
+  .chip { padding: 1px 8px; border-radius: 999px; font-variant-numeric: tabular-nums; }
+  .chip.pmi { background: var(--pmi-soft); color: var(--pmi); }
+  .chip.pow { background: var(--pow-soft); color: var(--pow); }
+  .chip.best { font-weight: 700; outline: 1.5px solid currentColor; }
+  .toggles { display: flex; gap: 8px; flex-wrap: wrap; }
+  .qual { display: none; margin-top: 16px; border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; font-size: 14px; }
+  body.show-qual .qual { display: block; }
+  .qual h3 { margin: 0 0 6px; font-size: 14px; }
+  .qrow { display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px dashed var(--line); }
+  .qrow:first-of-type { border-top: 0; }
+  .qid { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .qpred { line-height: 1.6; }
+  .qpred .who { display: inline-block; min-width: 54px; font-weight: 600; }
+  .qpred .who.pmi { color: var(--pmi); }
+  .qpred .who.pow { color: var(--pow); }
+  .qyou { color: var(--muted); font-size: 13px; }
+  .verdict { padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; background: var(--line); color: var(--muted); }
+  .verdict.pmi { background: var(--pmi-soft); color: var(--pmi); }
+  .verdict.pow { background: var(--pow-soft); color: var(--pow); }
+  .tally { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+  .note { display: none; margin-top: 16px; padding: 12px 14px; border-radius: 10px; background: var(--accent-soft); font-size: 14px; }
+  body.show-pred .note { display: block; }
+  nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0 32px; }
+  nav button.step {
+    font: inherit; padding: 9px 18px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--card); color: var(--ink); cursor: pointer; min-width: 110px;
+  }
+  nav button.step:disabled { opacity: .4; cursor: default; }
+  .dots { display: flex; gap: 8px; }
+  .dots button { width: 10px; height: 10px; padding: 0; border-radius: 50%; border: 0; background: var(--line); cursor: pointer; }
+  .dots button.on { background: var(--accent); }
+  @media (max-width: 760px) {
+    .slide { padding: 20px 16px; }
+    .info { grid-template-columns: 1fr; }
+    .opt, .scale-head { grid-template-columns: 1fr; gap: 8px; }
+    .scale-head div:first-child { display: none; }
+    .legend { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Bricofly study · mock-up of the critical items</h1>
+    <div class="toggles">
+      <button class="toggle" id="qualToggle" aria-pressed="false" title="Shortcut: Q">Show qualitative predictions</button>
+      <button class="toggle" id="predToggle" aria-pressed="false" title="Shortcut: P">Show predictions</button>
+    </div>
+  </header>
+  <div class="controls" id="controls">
+    <label>cost per extra atom <input type="range" id="cAtom" min="0" max="0.3" step="0.01" value="0.1"><output id="cAtomOut">0.10</output></label>
+    <label>softmax λ <input type="range" id="lambda" min="0.5" max="20" step="0.5" value="5"><output id="lambdaOut">5.0</output></label>
+    <div class="legend"><span class="l-pmi">pMI</span><span class="l-pow">causal power</span></div>
+  </div>
+  <main id="slides"></main>
+  <nav>
+    <button class="step" id="prev">← Previous</button>
+    <div class="dots" id="dots"></div>
+    <button class="step" id="next">Next →</button>
+  </nav>
+</div>
+
+<script>
+/* ------------------------------------------------------------------ items
+   p = P(blue wings | condition). 1V conditions: rice, wheat, oats, barley.
+   2V conditions: warm&humid, warm&dry, cold&humid, cold&dry.
+   An option is [form, words, polarity]:
+     1V: form "or" (one, two or three foods)
+     2V: form "atom" (one word), "and" (conjunction), "or" (disjunction)
+   Source: explorations/item-search/proposed-items-pMI-vs-power.md            */
+const ITEMS = [
+  { id: "1V-A", kind: "1V", p: [0.4, 0.1, 0.1, 0.05],
+    options: [["or", ["rice"], "cause"], ["or", ["barley"], "prevent"],
+              ["or", ["rice", "wheat"], "cause"], ["or", ["rice", "oats"], "cause"]],
+    note: "pMI favours the single best food with <i>causes</i>; power favours the worst food with <i>prevents</i>. The two disjunctions are a matched filler pair. Mirror item: p = (.6, .9, .9, .95), <i>causes</i> and <i>prevents</i> swapped." },
+  { id: "1V-B", kind: "1V", p: [0.3, 0.2, 0.05, 0.05],
+    options: [["or", ["rice", "wheat"], "cause"], ["or", ["oats", "barley"], "prevent"],
+              ["or", ["rice", "wheat", "oats"], "cause"], ["or", ["wheat", "oats", "barley"], "prevent"]],
+    note: "The first two sentences split the foods the same way (S causes vs. the rest prevents); pMI prefers the <i>causes</i> framing, power the <i>prevents</i> framing. Mirror item: p = (.7, .8, .95, .95)." },
+  { id: "2V-A", kind: "2V", p: [0.6, 0.3, 0.2, 0.05],
+    options: [["or", ["warm", "humid"], "cause"], ["and", ["cold", "dry"], "prevent"],
+              ["and", ["warm", "humid"], "cause"], ["or", ["cold", "dry"], "prevent"]],
+    note: "Two De Morgan-dual pairs: (warm or humid causes ↔ cold, dry prevents) and (warm, humid causes ↔ cold or dry prevents). Dual sentences have the same number of atoms. Mirror item: p = (.4, .7, .8, .95)." },
+  { id: "2V-B", kind: "2V", p: [0.7, 0.1, 0.05, 0.7],
+    options: [["or", ["warm", "dry"], "cause"], ["and", ["cold", "humid"], "prevent"],
+              ["or", ["cold", "humid"], "cause"], ["and", ["warm", "humid"], "cause"],
+              ["and", ["cold", "dry"], "cause"]],
+    note: "Diagonal pattern. pMI favours a disjunction with <i>causes</i>, power the conjunction with <i>prevents</i>; the two last conjunctions are a matched pair. Mirror item: p = (.3, .9, .95, .3)." },
+];
+/* Qualitative contrasts: [left option, [right options]] (indices into options).
+   pMI predicts rating(left) > rating(right) for every right option;
+   causal power predicts rating(left) < rating(right).                          */
+const CONTRASTS = {
+  "1V-A": [[0, [1]]],
+  "1V-B": [[0, [1]], [2, [3]]],
+  "2V-A": [[0, [1]]],
+  "2V-B": [[0, [1]], [2, [3, 4]]],
+};
+const FOODS = ["rice", "wheat", "oats", "barley"];
+const CELLS = [["warm", "humid"], ["warm", "dry"], ["cold", "humid"], ["cold", "dry"]];
+
+/* ------------------------------------------------------------------ text */
+const w = x => `<span class="w w-${x}">${x}</span>`;
+const pct = x => Math.round(x * 100) + "%";
+function listOr(ws) {
+  if (ws.length === 1) return ws[0];
+  if (ws.length === 2) return ws[0] + " or " + ws[1];
+  return ws.slice(0, -1).join(", ") + ", or " + ws[ws.length - 1];
+}
+function sentence(item, [form, words, pol]) {
+  const verb = pol === "cause" ? "causes them to develop blue wings." : "prevents them from developing blue wings.";
+  if (item.kind === "1V") return `Feeding Bricofly larvae with ${listOr(words.map(w))} ${verb}`;
+  const tank = form === "and" ? `a ${w(words[0])}, ${w(words[1])} tank`
+             : form === "or" ? `a ${w(words[0])} or a ${w(words[1])} tank`
+             : `a ${w(words[0])} tank`;
+  return `Raising Bricofly larvae in ${tank} ${verb}`;
+}
+
+/* ------------------------------------------------------------------ models
+   Binary ad hoc model: the sentence picks out a set S of the four conditions.
+   pS, pN = mean P(Y=1) over S and over its complement; flat prior Q(S) = 1/2.
+     cause:   pMI = log2 pS / P(Y=1)            power = (pS - pN) / (1 - pN)
+     prevent: pMI = log2 (1-pS) / P(Y=0)        power = (pN - pS) / pN
+   score S_s = information - cost * (atoms - 1)
+   prediction P(s) = exp(lambda S_s) / sum_{a in Alt(s)} exp(lambda S_a), where
+   Alt(s) = all sentences of the full description set (paper, "Experimental task")
+   with the same verb as s: 14 per verb for 1V items, 12 per verb for 2V items.
+   A cost for "prevent" would be the same for all members of Alt(s) and cancels.  */
+function cellsOf(item, [form, words]) {
+  if (item.kind === "1V") return words.map(x => FOODS.indexOf(x));
+  const has = (c, x) => CELLS[c].includes(x);
+  return [0, 1, 2, 3].filter(c => form === "and" ? words.every(x => has(c, x)) : words.some(x => has(c, x)));
+}
+const atoms = (item, [form, words]) => words.length;   // 1V: number of foods; 2V: 1 or 2
+const mean = xs => xs.reduce((a, b) => a + b, 0) / xs.length;
+function scores(item, opt, cAtom) {
+  const S = cellsOf(item, opt);
+  const pS = mean(S.map(i => item.p[i]));
+  const pN = mean([0, 1, 2, 3].filter(i => !S.includes(i)).map(i => item.p[i]));
+  const prev = opt[2] === "prevent";
+  const py1 = (pS + pN) / 2;
+  const pmi = prev ? Math.log2((1 - pS) / (1 - py1)) : Math.log2(pS / py1);
+  const pow = prev ? (pN - pS) / pN : (pS - pN) / (1 - pN);
+  const cost = cAtom * (atoms(item, opt) - 1);
+  const ok = x => Number.isFinite(x) ? x : -Infinity;
+  return { pmi: ok(pmi) - cost, pow: ok(pow) - cost };
+}
+function combos(xs, k) {
+  if (k === 0) return [[]];
+  return xs.flatMap((x, i) => combos(xs.slice(i + 1), k - 1).map(c => [x, ...c]));
+}
+/* All sentences with a given verb, in the same [form, words, polarity] format. */
+function allSentences(item, pol) {
+  if (item.kind === "1V") return [1, 2, 3].flatMap(k => combos(FOODS, k)).map(ws => ["or", ws, pol]);
+  const atomsList = ["warm", "cold", "humid", "dry"].map(x => ["atom", [x], pol]);
+  const conj = CELLS.map(ws => ["and", ws, pol]);
+  const disj = CELLS.map(ws => ["or", ws, pol]);
+  return [...atomsList, ...conj, ...disj];
+}
+function softmaxProb(item, opt, cAtom, lambda, m) {
+  const alts = allSentences(item, opt[2]).map(a => scores(item, a, cAtom)[m]);
+  const s = scores(item, opt, cAtom)[m];
+  const mx = Math.max(...alts, s);
+  const z = alts.reduce((acc, a) => acc + Math.exp(lambda * (a - mx)), 0);
+  return Math.exp(lambda * (s - mx)) / z;
+}
+
+/* ------------------------------------------------------------------ slides */
+function facts(item) {
+  if (item.kind === "1V")
+    return FOODS.map((f, i) => `<li><b class="num">${pct(item.p[i])}</b> of all Bricofly larvae fed with ${w(f)} developed blue wings.</li>`).join("");
+  return CELLS.map(([t, h], i) => `<li><b class="num">${pct(item.p[i])}</b> of all Bricofly larvae raised in a ${w(t)}, ${w(h)} tank developed blue wings.</li>`).join("");
+}
+function viz(item) {
+  if (item.kind === "1V") {
+    const bars = item.p.map(x => `<div class="bar" style="height:${x * 120}px"><span>${pct(x)}</span></div>`).join("");
+    return `<div class="bars" aria-hidden="true">${bars}</div><div class="bar-labels">${FOODS.map(f => `<div>${w(f)}</div>`).join("")}</div>`;
+  }
+  const cell = x => `<td style="background:color-mix(in srgb, var(--bar) ${Math.round(x * 80)}%, transparent)">${pct(x)}</td>`;
+  return `<table class="grid2" aria-hidden="true">
+    <tr><th></th><th>${w("humid")}</th><th>${w("dry")}</th></tr>
+    <tr><th>${w("warm")}</th>${cell(item.p[0])}${cell(item.p[1])}</tr>
+    <tr><th>${w("cold")}</th>${cell(item.p[2])}${cell(item.p[3])}</tr></table>`;
+}
+function slideHTML(item, k) {
+  const opts = item.options.map((opt, j) => {
+    const name = `${item.id}-o${j}`;
+    const radios = [1, 2, 3, 4, 5, 6, 7].map(v =>
+      `<input type="radio" id="${name}-${v}" name="${name}" value="${v}"><label for="${name}-${v}">${v}</label>`).join("");
+    return `<div class="opt" data-j="${j}">
+      <div>
+        <div class="opt-text">${sentence(item, opt)}</div>
+        <div class="pred"><span class="chip pmi"></span><span class="chip pow"></span></div>
+      </div>
+      <div class="likert-wrap">
+        <div class="likert" role="radiogroup" aria-label="Rating">${radios}</div>
+        <div class="pbars" aria-hidden="true">
+          <div class="pb pmi"><span class="pb-l">pMI</span><span class="pb-t"><span class="pb-f"></span></span><span class="pb-v"></span></div>
+          <div class="pb pow"><span class="pb-l">power</span><span class="pb-t"><span class="pb-f"></span></span><span class="pb-v"></span></div>
+        </div>
+      </div>
+    </div>`;
+  }).join("");
+  return `<section class="slide" data-k="${k}">
+    <div class="slide-head"><span class="tag">Item ${item.id}</span><span class="count">${k + 1} / ${ITEMS.length}</span></div>
+    <h2>${item.kind === "1V" ? "Feeding" : "Tank"} experiment: what researchers found</h2>
+    <div class="info"><ul class="facts">${facts(item)}</ul><div>${viz(item)}</div></div>
+    <p class="question">Given this information, how acceptable do you find each of the following sentences?</p>
+    <div class="scale-head"><div></div><div><span>1 = completely unacceptable</span><span>7 = completely acceptable</span></div></div>
+    ${opts}
+    <div class="qual"><h3>Qualitative predictions: does your rating side with pMI or with causal power?</h3><div class="qrows"></div><div class="tally"></div></div>
+    <div class="note">${item.note}<br><span style="color:var(--muted)">Score = pMI or causal power minus cost per extra atom. Bars show the prediction: the softmax of the score relative to its alternatives, i.e. all sentences of the full description set with the same verb (all <i>causes</i> sentences, or all <i>prevents</i> sentences; 14 each for one-variable, 12 each for two-variable items). Outlined = the account's highest prediction among the shown sentences.</span></div>
+  </section>`;
+}
+
+const root = document.getElementById("slides");
+root.innerHTML = ITEMS.map(slideHTML).join("");
+const slides = [...root.querySelectorAll(".slide")];
+
+function updatePredictions() {
+  const cAtom = +document.getElementById("cAtom").value;
+  const lambda = +document.getElementById("lambda").value;
+  document.getElementById("cAtomOut").textContent = cAtom.toFixed(2);
+  document.getElementById("lambdaOut").textContent = lambda.toFixed(1);
+  ITEMS.forEach((item, k) => {
+    const sc = item.options.map(o => scores(item, o, cAtom));
+    const pr = { pmi: item.options.map(o => softmaxProb(item, o, cAtom, lambda, "pmi")),
+                 pow: item.options.map(o => softmaxProb(item, o, cAtom, lambda, "pow")) };
+    const rows = slides[k].querySelectorAll(".opt");
+    rows.forEach((row, j) => {
+      for (const m of ["pmi", "pow"]) {
+        const best = pr[m][j] >= Math.max(...pr[m]) - 1e-9;
+        const chip = row.querySelector(`.chip.${m}`);
+        chip.textContent = `${m === "pmi" ? "pMI" : "power"} score ${sc[j][m].toFixed(2)}`;
+        chip.classList.toggle("best", best);
+        const bar = row.querySelector(`.pb.${m}`);
+        bar.querySelector(".pb-f").style.width = `${pr[m][j] * 100}%`;
+        bar.querySelector(".pb-v").textContent = pr[m][j].toFixed(2);
+        bar.classList.toggle("best", best);
+      }
+    });
+  });
+}
+document.getElementById("cAtom").oninput = updatePredictions;
+document.getElementById("lambda").oninput = updatePredictions;
+updatePredictions();
+
+/* ------------------------------------------------------------------ qualitative predictions */
+function shortLabel(item, [form, words, pol]) {
+  const verb = pol === "cause" ? "causes" : "prevents";
+  const ws = words.map(w);
+  const core = form === "and" ? ws.join(", ") : listOr(ws);
+  return `“${core} ${verb}”`;
+}
+const roman = ["i", "ii", "iii"];
+function rating(k, j) {
+  const el = slides[k].querySelector(`input[name="${ITEMS[k].id}-o${j}"]:checked`);
+  return el ? +el.value : null;
+}
+function verdict(k, [l, rs]) {
+  const a = rating(k, l), bs = rs.map(r => rating(k, r));
+  if (a === null || bs.includes(null)) return ["open", "rate all sentences"];
+  if (bs.every(b => a > b)) return ["pmi", "sides with pMI"];
+  if (bs.every(b => a < b)) return ["pow", "sides with power"];
+  if (bs.every(b => a === b)) return ["tie", "tie"];
+  return ["tie", "mixed"];
+}
+function updateQual() {
+  const tally = { pmi: 0, pow: 0, other: 0 };
+  ITEMS.forEach((item, k) => CONTRASTS[item.id].forEach(c => {
+    const v = verdict(k, c)[0];
+    if (v === "pmi" || v === "pow") tally[v]++; else tally.other++;
+  }));
+  ITEMS.forEach((item, k) => {
+    const cs = CONTRASTS[item.id];
+    const rows = cs.map((c, i) => {
+      const [l, rs] = c;
+      const L = shortLabel(item, item.options[l]);
+      const R = rs.map(r => shortLabel(item, item.options[r])).join(", ");
+      const [cls, txt] = verdict(k, c);
+      const you = [l, ...rs].map(j => rating(k, j) ?? "–");
+      return `<div class="qrow">
+        <span class="qid">${cs.length > 1 ? "(" + roman[i] + ")" : ""}</span>
+        <div class="qpred">
+          <div><span class="who pmi">pMI</span>${L} &gt; ${R}</div>
+          <div><span class="who pow">power</span>${L} &lt; ${R}</div>
+          <div class="qyou">your ratings: ${you[0]} vs. ${you.slice(1).join(", ")}</div>
+        </div>
+        <span class="verdict ${cls}">${txt}</span>
+      </div>`;
+    }).join("");
+    slides[k].querySelector(".qrows").innerHTML = rows;
+    slides[k].querySelector(".tally").textContent =
+      `All items so far: ${tally.pmi} contrast(s) side with pMI, ${tally.pow} with power, ${tally.other} open, tied or mixed.`;
+  });
+}
+root.addEventListener("change", e => { if (e.target.type === "radio") updateQual(); });
+updateQual();
+const qualToggle = document.getElementById("qualToggle");
+function setQual(on) {
+  document.body.classList.toggle("show-qual", on);
+  qualToggle.setAttribute("aria-pressed", on);
+  qualToggle.textContent = on ? "Hide qualitative predictions" : "Show qualitative predictions";
+}
+qualToggle.onclick = () => setQual(!document.body.classList.contains("show-qual"));
+
+/* ------------------------------------------------------------------ navigation */
+const dots = document.getElementById("dots");
+dots.innerHTML = ITEMS.map((it, k) => `<button aria-label="Item ${it.id}" data-k="${k}"></button>`).join("");
+let cur = 0;
+function go(k) {
+  cur = Math.max(0, Math.min(ITEMS.length - 1, k));
+  slides.forEach((s, i) => s.classList.toggle("active", i === cur));
+  [...dots.children].forEach((d, i) => d.classList.toggle("on", i === cur));
+  document.getElementById("prev").disabled = cur === 0;
+  document.getElementById("next").disabled = cur === ITEMS.length - 1;
+  if (location.protocol !== "data:") {
+    try { history.replaceState(null, "", "#" + ITEMS[cur].id); } catch (e) {}
+  }
+}
+document.getElementById("prev").onclick = () => go(cur - 1);
+document.getElementById("next").onclick = () => go(cur + 1);
+dots.onclick = e => { if (e.target.dataset.k) go(+e.target.dataset.k); };
+const toggle = document.getElementById("predToggle");
+function setPred(on) {
+  document.body.classList.toggle("show-pred", on);
+  toggle.setAttribute("aria-pressed", on);
+  toggle.textContent = on ? "Hide predictions" : "Show predictions";
+}
+toggle.onclick = () => setPred(!document.body.classList.contains("show-pred"));
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  if (e.key === "ArrowRight") go(cur + 1);
+  else if (e.key === "ArrowLeft") go(cur - 1);
+  else if (e.key === "p" || e.key === "P") setPred(!document.body.classList.contains("show-pred"));
+  else if (e.key === "q" || e.key === "Q") setQual(!document.body.classList.contains("show-qual"));
+});
+const start = ITEMS.findIndex(it => "#" + it.id === location.hash);
+go(start >= 0 ? start : 0);
+</script>
+</body>
+</html>
