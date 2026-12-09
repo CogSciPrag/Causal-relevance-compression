@@ -1,0 +1,36 @@
+\documentclass[fleqn,reqno,10pt]{article}
+
+\usepackage{myarticlestyledefault}
+
+\title{Statistical associations to live by}
+\author{Michael Franke}
+\date{}
+
+\begin{document}
+\maketitle
+
+\noindent
+This note derives a measure of relevance for \textit{ad hoc} statistical associations from a general setup inspired by a model of communication.
+
+\paragraph{Set-up, notation, terminology.}
+Fix a ground-truth probability distribution $P^{*} \in \Delta(X \times Y)$, where the random variables $X$ and $Y$ take values in finite sets $\mathcal{X}$ and $\mathcal{Y}$ respectively.
+We think of $x \in \mathcal{X}$ as a category, kind, an event type or similar.
+Elements $y \in \mathcal{Y}$ represent values of some feature $F$ of interest.
+We consider the distribution $P^{*}$ in its factorization:
+\begin{align*}
+  P^{*}(X=x, Y=y) = P^{*}(X=x) \ P^{*}(Y=y \mid X=x)\,,
+\end{align*}
+consisting of (i) the \textit{category prior} $P^{*}(X)$, and (ii) the \textit{prevalence} $P^{*}(Y=y \mid X=x)$ of each feature $y \in \mathcal{Y}$ for each category $x \in \mathcal{X}$.
+
+In the context of a communication model, we interpret the distribution $P^{*}$ as a ground-truth or reference belief of the signaller about the category prior and the feature prevalence in each category.
+The receiver's beliefs are given as $Q \in (\Delta(\mathcal{Y}))^{\mathcal{X}}$, capturing uncertainty about the ground-truth signaller's beliefs $P^{*}$.
+However
+
+
+
+
+
+
+\printbibliography[heading=bibintoc]
+
+\end{document}

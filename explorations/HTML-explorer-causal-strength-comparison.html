@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Causal Strength Comparison Explorer</title>
+  <style>
+    body { font-family: monospace; max-width: 1100px; margin: 2em auto; padding: 0 1em; }
+    h1 { font-size: 1.3em; }
+    h2 { font-size: 1em; margin-top: 1.5em; }
+    h3 { font-size: 0.95em; margin: 0 0 0.4em 0; }
+
+    table { border-collapse: collapse; margin-top: 0.5em; }
+    th, td { border: 1px solid #888; padding: 0.4em 0.8em; text-align: center; }
+    th { background: #f0f0f0; }
+    td.marginal { background: #f8f8f8; font-style: italic; }
+    td.name { text-align: left; font-weight: bold; }
+    .measure-table td { text-align: right; }
+    .measure-table th { text-align: left; }
+
+    button { font-family: monospace; font-size: 0.9em; padding: 0.3em 0.8em; cursor: pointer; }
+    button:disabled { cursor: not-allowed; }
+
+    /* one case = three columns: inputs | probability table | measures */
+    .case {
+      display: grid;
+      grid-template-columns: minmax(280px, 1.3fr) auto auto;
+      gap: 2em;
+      align-items: start;
+      border: 1px solid #bbb;
+      border-radius: 4px;
+      padding: 0.8em 1em 1em;
+      margin-top: 1em;
+    }
+    .case-head { display: flex; gap: 0.6em; align-items: center; margin-bottom: 0.4em; }
+    .case-head input[type=text] { font-family: monospace; font-size: 0.95em; flex: 1; min-width: 0; padding: 0.2em 0.4em; }
+
+    .slider-row { display: grid; grid-template-columns: 9em 1fr 3em; gap: 0.6em; align-items: center; margin-top: 0.5em; }
+    .slider-row input[type=range] { width: 100%; }
+    .slider-row .sl-val { text-align: right; }
+
+    #summary-wrap, #plot-wrap { overflow-x: auto; }
+    #plot-wrap svg { display: block; font-family: monospace; }
+    #presets { display: flex; flex-wrap: wrap; gap: 0.6em; align-items: center; margin-top: 0.6em; }
+    #presets select, #presets input[type=text] { font-family: monospace; font-size: 0.9em; padding: 0.2em 0.4em; }
+    #presets .sep { color: #888; }
+    #preset-msg { color: #555; font-style: italic; }
+    #add-row { margin-top: 1em; }
+    @media (max-width: 800px) { .case { grid-template-columns: 1fr; gap: 1em; } }
+  </style>
+</head>
+<body>
+
+<h1>Causal Strength Comparison Explorer</h1>
+<p>Each case is a 2×2 joint distribution over X and Y, set with three sliders. Add cases to compare how different
+measures of causal strength behave. Everything updates in real time.</p>
+
+<h2>Summary of all cases</h2>
+<div id="summary-wrap"><table id="summary-table"></table></div>
+
+<h2>Measures per case</h2>
+<div id="plot-wrap"></div>
+
+<h2>Cases</h2>
+<div id="presets">
+  <label>Settings: <select id="preset-select" aria-label="Stored settings"></select></label>
+  <button id="btn-delete">Delete selected</button>
+  <span class="sep">|</span>
+  <input type="text" id="preset-name" placeholder="name (default: tryout N)" aria-label="Name for stored settings">
+  <button id="btn-store">Store current</button>
+  <span id="preset-msg" aria-live="polite"></span>
+</div>
+<div id="cases"></div>
+<div id="add-row"><button id="btn-add">Add another table</button></div>
+
+<script>
+  // ── State ─────────────────────────────────────────────────────────────────────
+  // Each case: { id, name, px1, y1x1, y1x0, els: {...DOM refs...} }
+  let cases = [];
+  let nextId = 1;
+
+  function newCase(init = {}) {
+    const id = nextId++;
+    return { id, name: init.name ?? `Case ${id}`,
+             px1: init.px1 ?? 0.5, y1x1: init.y1x1 ?? 0.5, y1x0: init.y1x0 ?? 0.5, els: {} };
+  }
+
+  // ── Small DOM helpers ─────────────────────────────────────────────────────────
+  function el(tag, opts = {}, children = []) {
+    const e = document.createElement(tag);
+    if (opts.cls)  e.className = opts.cls;
+    if (opts.text !== undefined) e.textContent = opts.text;
+    if (opts.attrs) for (const k in opts.attrs) e.setAttribute(k, opts.attrs[k]);
+    children.forEach(c => e.appendChild(c));
+    return e;
+  }
+  const th = (text, cls) => el("th", { text, cls });
+  const td = (text = "—", cls) => el("td", { text, cls });
+
+  // ── Computation ───────────────────────────────────────────────────────────────
+  function fmt(x) { return x.toFixed(4); }
+
+  function compute(c) {
+    const { px1, y1x1, y1x0 } = c;
+    const px0 = 1 - px1;
+    const joint = [
+      [px0 * (1 - y1x0), px0 * y1x0],   // X=0: Y=0, Y=1
+      [px1 * (1 - y1x1), px1 * y1x1],   // X=1: Y=0, Y=1
+    ];
+    const py1 = joint[0][1] + joint[1][1];
+
+    const dp  = y1x1 - y1x0;
+    return {
+      joint,
+      px: [px0, px1],
+      py: [joint[0][0] + joint[1][0], py1],
+      dp,
+      dps: y1x0 < 1 ? dp / (1 - y1x0) : null,        // generative: dP / (1 - P(Y=1|X=0))
+      dpsp: y1x0 > 0 ? -dp / y1x0 : null,            // preventive:  -dP / P(Y=1|X=0)
+      pmi: py1 > 0 ? y1x1 / py1 : null,
+      cv:  py1 > 0 ? joint[1][1] / py1 : null,   // P(X=1 | Y=1)
+    };
+  }
+
+  function fmtOrUndef(v) { return (v === null || !isFinite(v)) ? "undefined" : fmt(v); }
+
+  // ── Build one case block ──────────────────────────────────────────────────────
+  function buildCase(c) {
+    const els = c.els = {};
+
+    // column 1: name + sliders
+    const nameInput = el("input", { attrs: { type: "text", value: c.name, "aria-label": "Case name" } });
+    nameInput.addEventListener("input", () => { c.name = nameInput.value; updateSummaryNames(); persist(); });
+    const removeBtn = el("button", { text: "Remove table" });
+    removeBtn.addEventListener("click", () => removeCase(c.id));
+    els.removeBtn = removeBtn;
+
+    const col1 = el("div", {}, [
+      el("div", { cls: "case-head" }, [nameInput, removeBtn]),
+      sliderRow(c, "px1",  "P(X=1)"),
+      sliderRow(c, "y1x1", "P(Y=1 | X=1)"),
+      sliderRow(c, "y1x0", "P(Y=1 | X=0)"),
+    ]);
+
+    // column 2: joint probability table
+    const probTable = el("table", {}, [
+      el("thead", {}, [el("tr", {}, [
+        el("th"), th("Y = 0"), th("Y = 1"), th("P(X)", "marginal"),
+      ])]),
+      el("tbody", {}, [
+        row(c, "X = 0", 0),
+        row(c, "X = 1", 1),
+        el("tr", {}, [
+          th("P(Y)", "marginal"),
+          (els.py0 = td("—", "marginal")),
+          (els.py1 = td("—", "marginal")),
+          el("td"),
+        ]),
+      ]),
+    ]);
+    const col2 = el("div", {}, [el("h3", { text: "P(X, Y)" }), probTable]);
+
+    // column 3: measures
+    const mt = el("table", { cls: "measure-table" }, [el("tbody", {}, [
+      el("tr", {}, [th("Delta P"),      (els.dp  = td())]),
+      el("tr", {}, [th("Delta P* (gen.)"),  (els.dps  = td())]),
+      el("tr", {}, [th("Delta P* (prev.)"), (els.dpsp = td())]),
+      el("tr", {}, [th("pMI"),          (els.pmi = td())]),
+      el("tr", {}, [th("Cue validity"), (els.cv  = td())]),
+    ])]);
+    const col3 = el("div", {}, [el("h3", { text: "Measures" }), mt]);
+
+    return el("div", { cls: "case" }, [col1, col2, col3]);
+  }
+
+  function row(c, label, i) {
+    const tr = el("tr", {}, [th(label)]);
+    c.els["j" + i + "0"] = td(); tr.appendChild(c.els["j" + i + "0"]);
+    c.els["j" + i + "1"] = td(); tr.appendChild(c.els["j" + i + "1"]);
+    c.els["px" + i] = td("—", "marginal"); tr.appendChild(c.els["px" + i]);
+    return tr;
+  }
+
+  function sliderRow(c, field, label) {
+    const input = el("input", { attrs: { type: "range", min: "0", max: "1", step: "0.01", value: c[field] } });
+    const val   = el("span", { cls: "sl-val", text: c[field].toFixed(2) });
+    input.addEventListener("input", () => {
+      c[field] = parseFloat(input.value);
+      val.textContent = c[field].toFixed(2);
+      updateCase(c);
+      updateSummaryValues(c);
+      drawPlot();
+      persist();
+    });
+    return el("div", { cls: "slider-row" }, [el("span", { text: label }), input, val]);
+  }
+
+  // ── Update one case's tables ──────────────────────────────────────────────────
+  function updateCase(c) {
+    const r = compute(c), e = c.els;
+    for (let i = 0; i < 2; i++) {
+      for (let j = 0; j < 2; j++) e["j" + i + j].textContent = fmt(r.joint[i][j]);
+      e["px" + i].textContent = fmt(r.px[i]);
+      e["py" + i].textContent = fmt(r.py[i]);
+    }
+    e.dp.textContent  = fmtOrUndef(r.dp);
+    e.dps.textContent = fmtOrUndef(r.dps);
+    e.dpsp.textContent = fmtOrUndef(r.dpsp);
+    e.pmi.textContent = fmtOrUndef(r.pmi);
+    e.cv.textContent  = fmtOrUndef(r.cv);
+  }
+
+  // ── Summary table ─────────────────────────────────────────────────────────────
+  // Per case: two rows. Name and each measure span both rows; the 2×2 probability
+  // table occupies the two rows × two columns in the middle.
+  function buildSummary() {
+    const table = document.getElementById("summary-table");
+    table.innerHTML = "";
+
+    const thead = el("thead", {}, [el("tr", {}, [
+      th("Case"),
+      th("P(X=1)"), th("P(Y=1 | X=1)"), th("P(Y=1 | X=0)"),
+      el("th", { text: "P(X, Y)   [rows: X=0,1 · cols: Y=0,1]", attrs: { colspan: "2" } }),
+      th("Delta P"), th("Delta P* (gen.)"), th("Delta P* (prev.)"), th("pMI"), th("Cue validity"),
+    ])]);
+    table.appendChild(thead);
+
+    const tbody = el("tbody");
+    cases.forEach(c => {
+      const s = c.sum = {};
+      const span = { attrs: { rowspan: "2" } };
+
+      s.name = el("td", { cls: "name", attrs: { rowspan: "2" }, text: c.name });
+      s.px1  = el("td", { text: "—", attrs: span.attrs });
+      s.y1x1 = el("td", { text: "—", attrs: span.attrs });
+      s.y1x0 = el("td", { text: "—", attrs: span.attrs });
+      s.j00 = td(); s.j01 = td(); s.j10 = td(); s.j11 = td();
+      s.dp = el("td", { text: "—", attrs: span.attrs });
+      s.dps = el("td", { text: "—", attrs: span.attrs });
+      s.dpsp = el("td", { text: "—", attrs: span.attrs });
+      s.pmi = el("td", { text: "—", attrs: span.attrs });
+      s.cv  = el("td", { text: "—", attrs: span.attrs });
+
+      tbody.appendChild(el("tr", {}, [s.name, s.px1, s.y1x1, s.y1x0, s.j00, s.j01, s.dp, s.dps, s.dpsp, s.pmi, s.cv]));
+      tbody.appendChild(el("tr", {}, [s.j10, s.j11]));
+    });
+    table.appendChild(tbody);
+    cases.forEach(updateSummaryValues);
+    drawPlot();
+  }
+
+  function updateSummaryNames() {
+    cases.forEach(c => { if (c.sum) c.sum.name.textContent = c.name; });
+    drawPlot();
+  }
+
+  // ── Plot: measures per case ───────────────────────────────────────────────────
+  // Okabe–Ito colors (colorblind-safe) + distinct marker shapes per measure.
+  const MEASURES = [
+    { key: "dp",  label: "Delta P",      color: "#0072B2", shape: "circle"   },
+    { key: "dps", label: "Delta P* (gen.)",  color: "#D55E00", shape: "square"   },
+    { key: "dpsp", label: "Delta P* (prev.)", color: "#E69F00", shape: "invtriangle" },
+    { key: "pmi", label: "pMI",          color: "#009E73", shape: "triangle" },
+    { key: "cv",  label: "Cue validity", color: "#CC79A7", shape: "diamond"  },
+  ];
+  const SVGNS = "http://www.w3.org/2000/svg";
+
+  function svgEl(tag, attrs = {}, text) {
+    const e = document.createElementNS(SVGNS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  function marker(shape, x, y, color) {
+    const s = 5.5, common = { fill: color, stroke: "#fff", "stroke-width": 1 };
+    switch (shape) {
+      case "square":
+        return svgEl("rect", { ...common, x: x - s, y: y - s, width: 2 * s, height: 2 * s });
+      case "triangle":
+        return svgEl("path", { ...common, d: `M ${x} ${y - s - 1} L ${x + s + 1} ${y + s} L ${x - s - 1} ${y + s} Z` });
+      case "invtriangle":
+        return svgEl("path", { ...common, d: `M ${x} ${y + s + 1} L ${x + s + 1} ${y - s} L ${x - s - 1} ${y - s} Z` });
+      case "diamond":
+        return svgEl("path", { ...common, d: `M ${x} ${y - s - 1} L ${x + s + 1} ${y} L ${x} ${y + s + 1} L ${x - s - 1} ${y} Z` });
+      default:
+        return svgEl("circle", { ...common, cx: x, cy: y, r: s });
+    }
+  }
+
+  // Round the axis range to "nice" tick values.
+  function niceTicks(lo, hi, target = 6) {
+    if (hi - lo < 1e-9) { lo -= 0.5; hi += 0.5; }
+    const raw  = (hi - lo) / target;
+    const pow  = Math.pow(10, Math.floor(Math.log10(raw)));
+    const frac = raw / pow;
+    const step = (frac <= 1 ? 1 : frac <= 2 ? 2 : frac <= 5 ? 5 : 10) * pow;
+    const start = Math.floor(lo / step) * step, end = Math.ceil(hi / step) * step;
+    const ticks = [];
+    for (let v = start; v <= end + step / 2; v += step) ticks.push(Math.abs(v) < 1e-12 ? 0 : v);
+    return ticks;
+  }
+
+  function drawPlot() {
+    const wrap = document.getElementById("plot-wrap");
+    wrap.innerHTML = "";
+    const n = cases.length;
+    if (n === 0) return;
+
+    const results = cases.map(compute);
+    const vals = [];
+    results.forEach(r => MEASURES.forEach(m => {
+      const v = r[m.key];
+      if (v !== null && isFinite(v)) vals.push(v);
+    }));
+    const ticks = niceTicks(Math.min(0, ...vals, 0), Math.max(0, ...vals, 0));
+    const yMin = ticks[0], yMax = ticks[ticks.length - 1];
+
+    const slot = 110;                                   // px per case
+    const W = Math.max(720, 90 + n * slot), H = 380;
+    const m = { l: 60, r: 20, t: 46, b: 56 };
+    const pw = W - m.l - m.r, ph = H - m.t - m.b;
+    const xc = i => m.l + (i + 0.5) * (pw / n);         // centre of case i
+    const y  = v => m.t + ph * (1 - (v - yMin) / (yMax - yMin));
+    const off = k => (k - (MEASURES.length - 1) / 2) * 15;   // horizontal offset within tick
+
+    const svg = svgEl("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img",
+      "aria-label": "Measures of causal strength per case" });
+
+    // grid + y axis
+    ticks.forEach(t => {
+      svg.appendChild(svgEl("line", { x1: m.l, x2: W - m.r, y1: y(t), y2: y(t),
+        stroke: t === 0 ? "#666" : "#ddd", "stroke-width": t === 0 ? 1.2 : 1 }));
+      svg.appendChild(svgEl("text", { x: m.l - 8, y: y(t) + 4, "text-anchor": "end", "font-size": 11, fill: "#333" },
+        String(+t.toFixed(6))));
+    });
+    svg.appendChild(svgEl("line", { x1: m.l, x2: m.l, y1: m.t, y2: m.t + ph, stroke: "#666" }));
+    svg.appendChild(svgEl("text", { x: 14, y: m.t + ph / 2, "text-anchor": "middle", "font-size": 12, fill: "#333",
+      transform: `rotate(-90 14 ${m.t + ph / 2})` }, "measure value"));
+
+    // x ticks + labels
+    cases.forEach((c, i) => {
+      svg.appendChild(svgEl("line", { x1: xc(i), x2: xc(i), y1: m.t + ph, y2: m.t + ph + 5, stroke: "#666" }));
+      const label = c.name.length > 14 ? c.name.slice(0, 13) + "…" : c.name;
+      const t = svgEl("text", { x: xc(i), y: m.t + ph + 20, "text-anchor": "middle", "font-size": 12, fill: "#333" }, label);
+      t.appendChild(svgEl("title", {}, c.name));
+      svg.appendChild(t);
+    });
+
+    // lines (break at undefined values) then points, per measure
+    MEASURES.forEach((ms, k) => {
+      let d = "", pen = false;
+      results.forEach((r, i) => {
+        const v = r[ms.key];
+        if (v === null || !isFinite(v)) { pen = false; return; }
+        d += `${pen ? "L" : "M"} ${(xc(i) + off(k)).toFixed(2)} ${y(v).toFixed(2)} `;
+        pen = true;
+      });
+      if (d) svg.appendChild(svgEl("path", { d, fill: "none", stroke: ms.color, "stroke-width": 1.8, opacity: 0.85 }));
+
+      results.forEach((r, i) => {
+        const v = r[ms.key];
+        if (v === null || !isFinite(v)) return;
+        const pt = marker(ms.shape, xc(i) + off(k), y(v), ms.color);
+        pt.appendChild(svgEl("title", {}, `${cases[i].name} — ${ms.label}: ${fmt(v)}`));
+        svg.appendChild(pt);
+      });
+    });
+
+    // legend
+    let lx = m.l;
+    MEASURES.forEach(ms => {
+      svg.appendChild(svgEl("line", { x1: lx, x2: lx + 24, y1: 20, y2: 20, stroke: ms.color, "stroke-width": 1.8 }));
+      svg.appendChild(marker(ms.shape, lx + 12, 20, ms.color));
+      svg.appendChild(svgEl("text", { x: lx + 30, y: 24, "font-size": 12, fill: "#333" }, ms.label));
+      lx += 30 + ms.label.length * 7.5 + 22;
+    });
+
+    wrap.appendChild(svg);
+  }
+
+  function updateSummaryValues(c) {
+    const r = compute(c), s = c.sum;
+    if (!s) return;
+    s.px1.textContent  = c.px1.toFixed(2);
+    s.y1x1.textContent = c.y1x1.toFixed(2);
+    s.y1x0.textContent = c.y1x0.toFixed(2);
+    s.j00.textContent = fmt(r.joint[0][0]);
+    s.j01.textContent = fmt(r.joint[0][1]);
+    s.j10.textContent = fmt(r.joint[1][0]);
+    s.j11.textContent = fmt(r.joint[1][1]);
+    s.dp.textContent  = fmtOrUndef(r.dp);
+    s.dps.textContent = fmtOrUndef(r.dps);
+    s.dpsp.textContent = fmtOrUndef(r.dpsp);
+    s.pmi.textContent = fmtOrUndef(r.pmi);
+    s.cv.textContent  = fmtOrUndef(r.cv);
+  }
+
+  // ── Add / remove ──────────────────────────────────────────────────────────────
+  // Rebuilding all blocks on add/remove would reset focus and in-progress edits,
+  // so add appends one block and remove deletes one; only the summary is rebuilt.
+  function addCase(init) {
+    const c = newCase(init);
+    cases.push(c);
+    document.getElementById("cases").appendChild(buildCase(c));
+    c.block = document.getElementById("cases").lastElementChild;
+    updateCase(c);
+    buildSummary();
+    refreshRemoveButtons();
+    persist();
+  }
+
+  function removeCase(id) {
+    if (cases.length <= 1) return;
+    const idx = cases.findIndex(c => c.id === id);
+    if (idx < 0) return;
+    cases[idx].block.remove();
+    cases.splice(idx, 1);
+    buildSummary();
+    refreshRemoveButtons();
+    persist();
+  }
+
+  function refreshRemoveButtons() {
+    const only = cases.length <= 1;
+    cases.forEach(c => c.els.removeBtn.disabled = only);
+  }
+
+
+  // ── Persistence: last values + named settings (browser localStorage) ──────────
+  const STORE_KEY = "causal-strength-comparison-explorer.v1";
+  const DEFAULT_NAME = "default";
+  const DEFAULTS = [
+    { name: "flat-0.1-lo", px1: 0.5, y1x1: 0.2, y1x0: 0.1 },
+    { name: "flat-0.1-hi", px1: 0.5, y1x1: 0.9, y1x0: 0.8 },
+    { name: "hi-0.1-hi",   px1: 0.9, y1x1: 0.9, y1x0: 0.8 },
+    { name: "lo-0.1-hi",   px1: 0.1, y1x1: 0.9, y1x0: 0.8 },
+  ];
+
+  // Validate a list of cases read from storage; null if unusable.
+  function sanitize(list) {
+    if (!Array.isArray(list)) return null;
+    const num = v => { v = Number(v); return isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.5; };
+    const out = list.filter(x => x && typeof x === "object")
+      .map(x => ({ name: String(x.name ?? ""), px1: num(x.px1), y1x1: num(x.y1x1), y1x0: num(x.y1x0) }));
+    return out.length ? out : null;
+  }
+
+  let store = { current: null, presets: {}, selected: "" };   // selected "" = edited / unsaved
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORE_KEY));
+    if (raw && typeof raw === "object") {
+      store.current = sanitize(raw.current);
+      if (raw.presets && typeof raw.presets === "object")
+        for (const k in raw.presets) { const v = sanitize(raw.presets[k]); if (v && k !== DEFAULT_NAME) store.presets[k] = v; }
+      store.selected = typeof raw.selected === "string" ? raw.selected : "";
+    }
+  } catch (e) { /* storage unavailable or corrupt: start from defaults */ }
+
+  function writeStore() { try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch (e) {} }
+  const snapshot = () => cases.map(c => ({ name: c.name, px1: c.px1, y1x1: c.y1x1, y1x0: c.y1x0 }));
+
+  // Called after every edit: cache the current values; the dropdown then shows "edited".
+  function persist() {
+    store.current = snapshot();
+    store.selected = "";
+    presetSelect.value = "";
+    writeStore();
+  }
+
+  // ── Presets UI ────────────────────────────────────────────────────────────────
+  const presetSelect = document.getElementById("preset-select");
+  const presetName   = document.getElementById("preset-name");
+  const presetMsg    = document.getElementById("preset-msg");
+
+  function refreshPresetList() {
+    presetSelect.innerHTML = "";
+    const opt = (value, text) => { const o = el("option", { text }); o.value = value; presetSelect.appendChild(o); };
+    opt("", "— current (edited) —");
+    opt(DEFAULT_NAME, DEFAULT_NAME);
+    Object.keys(store.presets).forEach(k => opt(k, k));
+    presetSelect.value = (store.selected === DEFAULT_NAME || store.selected in store.presets) ? store.selected : "";
+    document.getElementById("btn-delete").disabled = !(presetSelect.value in store.presets);
+  }
+
+  function say(msg) { presetMsg.textContent = msg; }
+
+  // Replace all cases at once; rebuild the summary only once.
+  function loadCases(list) {
+    document.getElementById("cases").innerHTML = "";
+    cases = []; nextId = 1;
+    list.forEach(init => {
+      const c = newCase(init);
+      cases.push(c);
+      document.getElementById("cases").appendChild(buildCase(c));
+      c.block = document.getElementById("cases").lastElementChild;
+      updateCase(c);
+    });
+    buildSummary();
+    refreshRemoveButtons();
+  }
+
+  presetSelect.addEventListener("change", () => {
+    const k = presetSelect.value;
+    if (k === "") return;
+    loadCases(k === DEFAULT_NAME ? DEFAULTS : store.presets[k]);
+    store.current = snapshot(); store.selected = k; writeStore();
+    refreshPresetList(); say(`loaded "${k}"`);
+  });
+
+  document.getElementById("btn-store").addEventListener("click", () => {
+    let name = presetName.value.trim();
+    if (!name) { let n = 1; while (`tryout ${n}` in store.presets) n++; name = `tryout ${n}`; }
+    if (name === DEFAULT_NAME) { say(`"${DEFAULT_NAME}" is reserved; pick another name`); return; }
+    const existed = name in store.presets;
+    store.presets[name] = snapshot();
+    store.selected = name; store.current = snapshot(); writeStore();
+    presetName.value = "";
+    refreshPresetList(); say(`${existed ? "overwrote" : "stored"} "${name}"`);
+  });
+
+  document.getElementById("btn-delete").addEventListener("click", () => {
+    const k = presetSelect.value;
+    if (!(k in store.presets)) return;
+    delete store.presets[k];
+    store.selected = ""; writeStore();
+    refreshPresetList(); say(`deleted "${k}"`);
+  });
+
+  document.getElementById("btn-add").addEventListener("click", () => addCase());
+
+  // ── Boot: last cached values if any, else the defaults ────────────────────────
+  loadCases(store.current || DEFAULTS);
+  if (!store.current) { store.selected = DEFAULT_NAME; }
+  refreshPresetList();
+</script>
+
+</body>
+</html>

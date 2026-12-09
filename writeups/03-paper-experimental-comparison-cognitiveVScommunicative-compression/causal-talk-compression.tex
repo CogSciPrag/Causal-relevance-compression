@@ -1,0 +1,490 @@
+\documentclass[fleqn,reqno,10pt]{article}
+
+\usepackage{myarticlestyledefault}
+
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{subcaption}
+
+\newcommand{\theirs}{\acro{CogniCompress}}
+\newcommand{\ours}{\acro{CommuniCause}}
+
+\title{Causal Cognition \& Causal Talk as Resource-Rational Compression}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section{Introduction}
+\label{sec:introduction}
+
+\textbf{Resource-rational compression}
+
+\begin{itemize}
+  \item common idea: cognition balances a trade-off between simple representations and easy computations, on the one hand, and accurate predictions and useful outcomes, on the other hand \citep{Del-GiudiceCrespi2018:Basic-functiona}
+  \begin{itemize}
+    \item many currently popular formal accounts embrace this view in the form of various formal approaches for characterizing such \textit{resource-rational compression}, including rate-distortion theory \citep{Sims2016:Ratedistortion-}, the information-bottleneck approach \citep{TishbyPereira2000:The-information,TishbyPolani2010:Information-The}, or computational mechanics \citep{ShaliziCrutchfield2001:Computational-M,Marzen2025:Resource-ration}
+  \end{itemize}
+  \item this idea of resource-rational compression also applies to causal cognition: the way in which we represent cause-effect relations, and which cause-effect information we remember in the first place, is a resource-rational compression of the true causal processes which retains as much relevant information as possible given limited resources to represent this information
+  \item recent work by \citet{KinneyLombrozo2024:Building-compre} spelled out this view of causal cognition in a formally precise account with empirical data from human judgement tasks to support it
+  \item in this work, we build on these ideas but promote a more flexible view of causal compression to also include \textit{ad hoc} compression through causal language
+  \item concretely, we propose that linguistic communication of causal information itself should be seen as form of compression as well, on top of any putative causal compression in cognitive representations
+\end{itemize}
+
+\noindent \textbf{\textit{Ad hoc} causal compression from linguistic communication}
+
+\begin{itemize}
+  \item big picture to push: true causal models is compressed in memory -> communication is another compression on top of it -> utility for what to compress are different, that's why causal talk is a form of \textit{ad hoc} compression, likely following easy principles of identifiability for cross-situational applicability; we want to find these principles, by comparing a bunch of formal measures to identify ``good compressed causes''
+\end{itemize}
+
+\noindent \textbf{\textit{Ad hoc} causal compression from linguistic communication}
+
+\begin{itemize}
+  \item to illustrate the account of \citet{KinneyLombrozo2024:Building-compre} of causal compression in cognition, consider the example \dots (four levels of $X$ cause $Y$) \mf{make a figure}
+  \item the main difference between K\&L's approach and ours is:
+  \begin{itemize}
+    \item they assume that a sentence that mentions both causes or a lumped feature triggers the full fine-grained model with a single four-level variable or two binary variables
+    \item instead, we assume that the linguistic description itself, due to inviting a binary contrast qua logical structure, can be interpreted also in an another \textit{ad hoc} compressed model, which has only a single binary effect variable \mf{see figures}
+  \end{itemize}
+\end{itemize}
+
+\section{Formal setup, experimental design \& predictions}
+\label{sec:form-setup-exper}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.75\textwidth]{../pics/causal-compression-KLvsOurs-settings.png}
+  \caption{General template for the two experimental settings investigated here. \mf{improve visuals: swap single- vs two-, make one-variable a genuine one-variable case}}
+  \label{fig:one-vs-two-variable-setting}
+\end{figure}
+
+
+\subsection{Experimental items}
+\label{sec:experimental-items}
+
+\begin{itemize}
+  \item we consider experimental items which present information about different interventions on a binary variable outcome
+  \item following \citet{KinneyLombrozo2024:Building-compre}, we consider two kinds of experimental stimuli (see Figure~\ref{fig:one-vs-two-variable-setting}):
+  \begin{enumerate}
+    \item \textbf{two-variables cases} contain information about how the value of a binary effect variable $Y$ depends on intervening on the values of two binary variables $X_{1}$ and $X_{2}$
+    \item \textbf{single-variable cases} contain information about how the value of a binary effect variable $Y$ depends on intervening on one variable $X$ which has four possible values $\set{x_{1}, \dots, x_{4}}$
+  \end{enumerate}
+  \item for example, in the two-variables case, \citet{KinneyLombrozo2024:Building-compre} presented participants with information about the effect of varying temperature and humidity on the breeding of a fictitious insect species called \emph{Bricofly} by presenting sentences such as in (\ref{bsp:K+L-org-stimuli-2V}), where the effect probabilities $p_{1}, \dots, p_{4}$ were varied across stimuli
+
+  \begin{exe}
+    \item \label{bsp:K+L-org-stimuli-2V}
+    \begin{xlist}
+      \item $p_{1}$ of all Bricofly larvae {\textcolor{shimmer-bright}{raised in a warm tank}} and {\textcolor{crayola-main}{sprayed with water}} developed blue wings.
+      \item $p_{2}$ of all Bricofly larvae {\textcolor{shimmer-bright}{raised in a warm tank}} and {\textcolor{opal-main}{blown with dry air}} developed blue wings.
+      \item $p_{3}$ of all Bricofly larvae {\textcolor{fern-main}{raised in a cold tank}} and {\textcolor{crayola-main}{sprayed with water}} developed blue wings.
+      \item $p_{4}$ of all Bricofly larvae {\textcolor{fern-main}{raised in a cold tank}} and {\textcolor{opal-main}{blown with dry air}} developed blue wings.
+    \end{xlist}
+  \end{exe}
+
+  \item an example of experimental items that were considered to be a one-variable case by \citet{KinneyLombrozo2024:Building-compre} is:
+
+  \begin{exe}
+    \item \label{bsp:K+L-org-stimuli-1V}
+    \begin{xlist}
+      \item $p_{1}$ of all Bricofly larvae raised in a {\textcolor{shimmer-bright}{warm}}, {\textcolor{crayola-main}{humid}} tank developed blue wings.
+      \item $p_{2}$ of all Bricofly larvae raised in a {\textcolor{shimmer-bright}{warm}}, {\textcolor{opal-main}{dry}} tank developed blue wings.
+      \item $p_{3}$ of all Bricofly larvae raised in a {\textcolor{fern-main}{cold}}, {\textcolor{crayola-main}{humid}} tank developed blue wings.
+      \item $p_{4}$ of all Bricofly larvae raised in a {\textcolor{fern-main}{cold}}, {\textcolor{opal-main}{dry}} tank developed blue wings.
+    \end{xlist}
+  \end{exe}
+
+  \item what may be problematic is that, since all items of all single-variable cases used in the experiments by K\&L had four values that can easily be constructed as the crossing of two binary variables (as is apparent from the highlighting in (\ref{bsp:K+L-org-stimuli-2V}) and (\ref{bsp:K+L-org-stimuli-1V})), the distinction between the two- and one-variable case is not very pronounced; in fact K\&L only found an effect for this manipulation in one case, which they dismiss as ``spurious'' as it would not be predicted by their theory
+
+  \item in response to this, we prefer to use stimuli for the one-variable case that have a clearer four-value structure, such as the following:
+
+  \begin{exe}
+    \item \label{bsp:improved-1V-stimuli}
+    \begin{xlist}
+      \item $p_{1}$ of all Bricofly larvae fed with {\textcolor{shimmer-bright}{rice}} developed blue wings.
+      \item $p_{2}$ of all Bricofly larvae fed with {\textcolor{fern-main}{wheat}} developed blue wings.
+      \item $p_{3}$ of all Bricofly larvae fed with {\textcolor{crayola-main}{oats}} developed blue wings.
+      \item $p_{4}$ of all Bricofly larvae fed with {\textcolor{opal-main}{barley}} developed blue wings.
+    \end{xlist}
+  \end{exe}
+
+\end{itemize}
+
+\subsection{Experimental task}
+\label{sec:experimental-task}
+
+\begin{itemize}
+  \item participants are shown information about outcomes of interventions for two- and one-variable cases in items like in (\ref{bsp:K+L-org-stimuli-2V}) or (\ref{bsp:improved-1V-stimuli})
+  \item participants are then asked to rate, using a 7-point Likert scale, how acceptable they find different natural language sentences, such as in examples (\ref{bsp:answer-options-2V-1V-desc})--(\ref{bsp:answer-options-1V-3values-desc)}) or their counterparts where ``causes them to'' is replaced by ``prevents them from''
+  \begin{itemize}
+    \item each experimental trial only contains a small subset of these sentences (see below)
+  \end{itemize}
+  \item for the two-variable cases we consider sentences like (\ref{bsp:answer-options-2V-1V-desc}), which only mention a value for one variable, sentences like (\ref{bsp:answer-options-2V-2V-desc}), which single out a value for both variables in a conjunction, as well as sentences like (\ref{bsp:answer-options-2V-3V-desc}), which mention a value for both variables in a disjunction
+  \begin{itemize}
+    \item another way of looking at these sentences is that they pick out exactly one, two, or three of the four possible combinations of value assignments to the two binary variables
+  \end{itemize}
+
+  \begin{exe}
+    \item
+    \label{bsp:answer-options-2V-1V-desc}
+    \textbf{one-variable causal descriptions for two-variable items}
+    ($\mathrm{Cause} (X_{i}=x_{i}, Y=1 )$)
+    \begin{xlist}
+      \item Raising Bricofly larvae in a \textcolor{shimmer-bright}{warm} tank causes them to develop blue wings.
+      \item Raising Bricofly larvae in a \textcolor{fern-main}{cold} tank causes them to develop blue wings.
+      \item Raising Bricofly larvae in a \textcolor{crayola-main}{humid} tank causes them to develop blue wings.
+      \item Raising Bricofly larvae in a \textcolor{opal-main}{dry} tank causes them to develop blue wings.
+    \end{xlist}
+    \item
+    \label{bsp:answer-options-2V-2V-desc}
+    \textbf{two-variable causal descriptions for two-variable items}
+    ($\mathrm{Cause} (X_{i}=x_{i} \wedge X_{j}=x_{j}, Y=1 )$)
+    \begin{xlist}
+      \item Raising Bricofly larvae in a \textcolor{shimmer-bright}{warm}, \textcolor{crayola-main}{humid} tank causes them to develop blue wings.
+      \item Raising Bricofly larvae in a \textcolor{shimmer-bright}{warm}, \textcolor{opal-main}{dry} tank causes them to develop blue wings.
+      \item Raising Bricofly larvae in a \textcolor{fern-main}{cold}, \textcolor{crayola-main}{humid} tank causes them to develop blue wings.
+      \item Raising Bricofly larvae in a \textcolor{fern-main}{cold}, \textcolor{opal-main}{dry} tank causes them to develop blue wings.
+    \end{xlist}
+    \item
+    \label{bsp:answer-options-2V-3V-desc}
+    \textbf{disjunctive descriptions for two-variable items}
+    ($\mathrm{Cause} (X_{i}=x_{i} \vee X_{j}=x_{j}, Y=1 )$)
+    \begin{xlist}
+      \item Raising Bricofly larvae in a \textcolor{shimmer-bright}{warm} or a \textcolor{crayola-main}{humid} tank causes them to develop blue wings.
+      \item Raising Bricofly larvae in a \textcolor{shimmer-bright}{warm} or a \textcolor{opal-main}{dry} tank causes them to develop blue wings.
+      \item Raising Bricofly larvae in a \textcolor{fern-main}{cold} or a \textcolor{crayola-main}{humid} tank causes them to develop blue wings.
+      \item Raising Bricofly larvae in a \textcolor{fern-main}{cold} or a \textcolor{opal-main}{dry} tank causes them to develop blue wings.
+    \end{xlist}
+  \end{exe}
+
+  \item for the one-variable case, we consider sentences that mention only one value (\ref{bsp:answer-options-1V-1value-desc}), two values (\ref{bsp:answer-options-1V-2values-desc}), or three (\ref{bsp:answer-options-1V-3values-desc})
+
+  \begin{exe}
+    \item
+    \label{bsp:answer-options-1V-1value-desc}
+    \textbf{one-value causal descriptions for one-variable items}
+    ($\mathrm{Cause} (X=x, Y=1)$)
+    \begin{xlist}
+      \item Feeding Bricofly larvae with \textcolor{shimmer-bright}{rice} causes them to develop blue wings.
+      \item Feeding Bricofly larvae with \textcolor{fern-main}{wheat}     causes them to develop blue wings.
+      \item Feeding Bricofly larvae with \textcolor{crayola-main}{oats}   causes them to develop blue wings.
+      \item Feeding Bricofly larvae with \textcolor{opal-main}{barley}    causes them to develop blue wings.
+    \end{xlist}
+    \item
+    \label{bsp:answer-options-1V-2values-desc}
+    \textbf{two-value causal descriptions for one-variable items}
+    ($\mathrm{Cause} (X=x_{i} \vee X=x_{j}, Y=1)$)
+    \begin{xlist}
+      \item Feeding Bricofly larvae with \textcolor{shimmer-bright}{rice} or \textcolor{fern-main}{wheat} causes them to develop blue wings.
+      \item Feeding Bricofly larvae with \textcolor{shimmer-bright}{rice} or \textcolor{crayola-main}{oats} causes them to develop blue wings.
+      \item Feeding Bricofly larvae with \textcolor{shimmer-bright}{rice} or \textcolor{opal-main}{barley} causes them to develop blue wings.
+      \item Feeding Bricofly larvae with \textcolor{fern-main}{wheat} or \textcolor{crayola-main}{oats} causes them to develop blue wings.
+      \item Feeding Bricofly larvae with \textcolor{fern-main}{wheat} or \textcolor{opal-main}{barley} causes them to develop blue wings.
+      \item Feeding Bricofly larvae with \textcolor{crayola-main}{oats} or \textcolor{opal-main}{barley} causes them to develop blue wings.
+    \end{xlist}
+    \item
+    \label{bsp:answer-options-1V-3values-desc}
+    \textbf{three-value causal descriptions for one-variable items}
+    ($\mathrm{Cause} (X=x_{i} \vee X=x_{j} \vee X=x_{k}, Y=1)$)
+    \begin{xlist}
+      \item Feeding Bricofly larvae with \textcolor{shimmer-bright}{rice}, \textcolor{fern-main}{wheat}, or \textcolor{crayola-main}{oats} causes them to develop blue wings.
+      \item Feeding Bricofly larvae with \textcolor{shimmer-bright}{rice}, \textcolor{fern-main}{wheat}, or \textcolor{opal-main}{barley} causes them to develop blue wings.
+      \item Feeding Bricofly larvae with \textcolor{shimmer-bright}{rice}, \textcolor{crayola-main}{oats}, or \textcolor{opal-main}{barley} causes them to develop blue wings.
+      \item Feeding Bricofly larvae with \textcolor{fern-main}{wheat}, \textcolor{crayola-main}{oats}, or \textcolor{opal-main}{barley} causes them to develop blue wings.
+    \end{xlist}
+  \end{exe}
+
+  \item for all causal descriptions in (\ref{bsp:answer-options-2V-1V-desc})--(\ref{bsp:answer-options-1V-3values-desc}), we always also consider the corresponding variant with ``prevents them from'' ($\mathrm{Prevent}(\dots, Y=1)$), such as:
+
+  \begin{exe}
+    \item
+    \label{bsp:answer-options-prevent}
+    \begin{xlist}
+      \item Raising Bricofly larvae in a \textcolor{fern-main}{cold}, \textcolor{opal-main}{dry} tank prevents them from developing blue wings.
+      \item Feeding Bricofly larvae with \textcolor{opal-main}{barley} prevents them from developing blue wings.
+    \end{xlist}
+  \end{exe}
+
+  \item remarks:
+  \begin{itemize}
+    \item as mentioned above, the two-variable case is what \citet{KinneyLombrozo2024:Building-compre} tested as well; but \citet{KinneyLombrozo2024:Building-compre} have not investigated disjunctive statements for the two-variable case, the one-variable case, or expressions with ``prevent'' instead of ``cause''
+    \item the sentences in (\ref{bsp:answer-options-2V-2V-desc}) and (\ref{bsp:answer-options-1V-1value-desc}) are informationally equivalent in the sense that they single out one of four salient intervention option, but they do so with description of different linguistic complexity: descriptions in (\ref{bsp:answer-options-2V-2V-desc}) are more complex than those in (\ref{bsp:answer-options-1V-1value-desc}) in the sense that the former is a conjunction, while the latter mentions a single atomic option
+    \item similarly, the sentences in (\ref{bsp:answer-options-2V-1V-desc}) and (\ref{bsp:answer-options-1V-2values-desc}) are informationally equivalent in that they both pick out two of the four possible intervention options, yet again they appear to differ in complexity in the sense that (\ref{bsp:answer-options-2V-1V-desc}) mentions a single atomic unit, while (\ref{bsp:answer-options-1V-2values-desc}) is a disjunction of two
+    \item finally, the sentences in (\ref{bsp:answer-options-2V-3V-desc}) and (\ref{bsp:answer-options-1V-3values-desc}) both pick out three of the four intervention options, but the former is a disjunction of two atomic units, while the latter is a disjunction of three
+    \item in both cases, any set of the four states can be described; the cases differ only in the atomic expressions available, so the same set of states receives descriptions of different complexity (e.g., the 'diagonal' set of \emph{warm \& humid} and \emph{cold \& dry} requires a disjunction of two conjunctions, four atoms, whereas rice or barley requires a disjunction of two atoms); we omit such four-atom descriptions here.
+    \item under a simple semantics of \emph{to cause} and \emph{to prevent} a statement that $S$ causes $Y=1$ and a statement that the complement of $S$ prevents $Y=1$ describe the same binary partition of intervention options; in the two-variable case, the two are De Morgan duals of each other (e.g., ``warm or humid causes'' vs.\ ``cold and dry prevents'')
+  \end{itemize}
+
+\end{itemize}
+
+\subsection{Theoretical frameworks and their predictions}
+\label{sec:theor-fram-their}
+
+\begin{itemize}
+  \item in the following, we introduce different theoretical accounts and potential predictors of human judgements of causal descriptions given contexts as introduced above
+  \item we consider two main approaches:
+  \begin{enumerate}
+    \item \theirs: the cognitive causal compression account of \citet{KinneyLombrozo2024:Building-compre}
+    \item \ours: our own novel communicative causal compression account
+  \end{enumerate}
+  \item what \theirs and \ours have in common:
+  \begin{itemize}
+    \item both approaches are set up to give a numerical predictor (possibly with free latent variables) for the (relative) utility of a given causal description in a given context
+    \item utility is defined as a trade-off between informativity and complexity
+    \item informativity (and for the \theirs approach also complexity) are defined in relation to compressed causal models
+  \end{itemize}
+  \item where \theirs and \ours differ:
+  \begin{itemize}
+    \item for some causal descriptions, the accounts differ in regards to which (possibly compressed) causal model is relevant for measuring causal informativity (more on this below)
+    \item the accounts also differ with respect to the formalization of causal information:
+    \begin{itemize}
+      \item the \theirs account measures  built around a notion of causal mutual information because it crucially rests on a comparison of multiple values for a singe variable, or multiple combinations of variables for binary variables (see below)
+      \item the communicative account, in contrast, reduces felicity of a statement to a consideration of a binary effect variable (i.e., that is its essential idea of causal compression through language; see below); for that reason, the communicative account can be supplemented with several candidate measures of causal strength or causal information, of which we explore the following:
+      \begin{enumerate}
+        \item causal mutual information (but for binary partitions)
+        \item point-wise mutual information
+        \item causal strength from causal power theory \citep{Cheng1997:From-Covariatio}
+        \item \dots \mf{more?}
+      \end{enumerate}
+    \end{itemize}
+    \item accounts also differ with respect to the complexity measure:
+    \begin{itemize}
+      \item for the \theirs approach, complexity is determined based on the cost of the cognitive representation of the (possibly compressed) model
+      \item for the \ours approach, complexity is determined as linguistic complexity associated with the logical form of the causal statement
+    \end{itemize}
+  \end{itemize}
+\end{itemize}
+
+\begin{figure}[t]
+
+  \centering
+
+  \begin{subfigure}{0.48\textwidth}
+    \centering
+    \includegraphics[width=.99\linewidth]{../pics/causal-compression-KLvsOurs-predictions/causal-compression-KLvsOurs-predictions.001.png}
+    \caption{K\&L's predictions for the two-variable case}
+    \label{fig:predictions-KLvsOurs-KLs2V}
+  \end{subfigure}
+  %
+  \hfill
+  %
+  \begin{subfigure}{0.48\textwidth}
+    \centering
+    \includegraphics[width=.99\linewidth]{../pics/causal-compression-KLvsOurs-predictions/causal-compression-KLvsOurs-predictions.002.png}
+    \caption{K\&L's predictions for the one-variable case}
+    \label{fig:predictions-KLvsOurs-KLs1V}
+  \end{subfigure}
+
+  \begin{subfigure}{0.48\textwidth}
+    \centering
+    \includegraphics[width=.99\linewidth]{../pics/causal-compression-KLvsOurs-predictions/causal-compression-KLvsOurs-predictions.003.png}
+    \caption{CommuniCause's predictions for the two-variable case}
+    \label{fig:predictions-KLvsOurs-Ours2V}
+  \end{subfigure}
+  %
+  \hfill
+  %
+  \begin{subfigure}{0.48\textwidth}
+    \centering
+    \includegraphics[width=.99\linewidth]{../pics/causal-compression-KLvsOurs-predictions/causal-compression-KLvsOurs-predictions.004.png}
+    \caption{CommuniCause's predictions for the one-variable case}
+    \label{fig:predictions-KLvsOurs-Ours1V}
+  \end{subfigure}
+
+  \caption{Comparison of predictions between the cognitive causal compression approach by \citet{KinneyLombrozo2024:Building-compre}, and the communicative causal compression approach introduced in this paper. \mf{update visualization to include the new sentence material as well}}
+  \label{fig:predictions-KLvsOurs}
+
+\end{figure}
+
+\subsubsection{The cognitive causal compression account}
+\label{sec:cogn-caus-compr}
+
+\begin{itemize}
+  \item the cognitive causal compression account of \citet{KinneyLombrozo2024:Building-compre} assumes that what influences judgements of sentences in the given experimental context is the mental representation that different sentences trigger in participants' minds
+  \item in the two variable case, the \theirs approach predicts that if participants hear a two-variable causal description as in (\ref{bsp:answer-options-2V-2V-desc}), they mentally represent the situation at a high level of granularity, i.e., as the full model introduced by the experimental stimulus (see Figure~\ref{fig:predictions-KLvsOurs-KLs2V}); in contrast, when hearing a single-variable causal description as in (\ref{bsp:answer-options-2V-1V-desc}), participants utilize a compressed model of the situation which prunes away the unmentioned variable, as indicated in Figure~\ref{fig:predictions-KLvsOurs-KLs2V}
+  \begin{itemize}
+    \item see below for a formalization of such pruning and other forms of compression
+  \end{itemize}
+  \item although genuine one-variable scenarios like in (\ref{bsp:improved-1V-stimuli}) are not explicitly addressed by \citet{KinneyLombrozo2024:Building-compre}, predictions about this case follow from the general logic of the cognitive compression model; since single-value statements as in (\ref{bsp:answer-options-1V-1value-desc}) and two-variable statements as in (\ref{bsp:answer-options-1V-2values-desc}) mention atomic concepts at the finest-level of granularity, the account predicts that participants utilize a fine-grained resolution of the situation and work with the full model (see Figure~\ref{fig:predictions-KLvsOurs-KLs1V}) for the evaluation of both sentences
+  \begin{itemize}
+    \item this is a crucial difference to the communication-based approach introduced below
+  \end{itemize}
+  \item to predict the degree to which participants prefer different statements, K\&L's account considers a measure based on \textit{causal mutual information}  \citep[c.f.,][]{HopeKorb2005:An-Information-,PochevilleaGriffithsa2017:Comparing-cause} \mf{add more refs}
+  \begin{itemize}
+    \item causal mutual information of interventions on $X$ for an effect on $Y$ is defined in direct parallel to the standard measure of mutual information, just substituting conditional probabilities for the effects of interventions on $X$, and fixing some prior probability $\textcolor{shimmer-main}{Q(X=x)}$ for the base rate probability of an intervention to occur:
+    \begin{align*}
+      \mathrm{cMI}(X;Y) = \sum_{x,y} \textcolor{shimmer-main}{Q(X=x)} \ P(Y=y \mid do(X=x)) \ \log \frac{P(Y=y \mid do(X=x))}{P(Y = y)}
+    \end{align*}
+    \begin{itemize}
+      \item remarks:
+      \begin{itemize}
+        \item unless specified, all applications of causal mutual information in this paper assume that  $\textcolor{shimmer-main}{Q(X=x)}$ is a uniform distribution over all levels $x$ of $X$; see below for formal details on working with causal mutual information also in compressed models
+        \item $\mathrm{cMI(X_{1}, X_{2} ; Y)}$ is defined accordingly over all pairs of values for $X_{1}$ and $X_{2}$
+        \item given a causal model $M$ with either one or two causes, we also just write $\mathrm{cMI}(M)$ for short
+      \end{itemize}
+    \end{itemize}
+  \end{itemize}
+  \item according to the cognitive causal compression account, a statement is good to the extent that it (i) maximizes causal mutual information, and (ii) minimizes representational costs
+  \item concretely, assuming that a (mental) model $M^{\mathrm{cog}}$ has a non-negative cost $c_{M} \ge 0$ based on its complexity, we can state the utility of a causal statement $S$ in terms of the causal mutual information $\mathrm{cMI}(M^{\mathrm{cog}}_{S})$ of the mental model $M^{\mathrm{cog}}_{S}$ triggered by $S$ in the participants' mind as shown in Figures~\ref{fig:predictions-KLvsOurs-KLs2V} and \ref{fig:predictions-KLvsOurs-KLs1V}, minus the cost $c_{M_{s}}$ of representing the model
+  \begin{itemize}
+    \item \textit{utility of a statement $S$ based on the \theirs approach:}
+    \begin{align*}
+      \mathrm{U}_{\mathrm{cog}}(S) = \mathrm{cMI}(M^{\mathrm{cog}}_{S}) - c_{M}
+    \end{align*}
+  \end{itemize}
+  \item there are three relevant models for the \theirs approach:
+  \begin{itemize}
+    \item for the two-variable case, we need the full causal model $M^{\mathrm{cog,2V}}_{\mathrm{full}}$, and the compressed model $M^{\mathrm{cog,2V}}_{X_{1}}$, which prunes away $X_{2}$; these models are shown in Tables~\ref{tab:intervention-prob-tables-1V} in terms of the prior probabilities $Q(\dots)$ of interventions and the probability of producing the focal effect $P(Y=1 \mid \dots)$ by that intervention;
+    \begin{itemize}
+      \item for the pruned model, in Table~\ref{tab:intervention-prob-tables-2V-pruned}, the prior probabilities of the interventions are just the marginal probabilities from the full model, and the intervention effects are computed as the prior-weighted average effects based on the full model; notice that if the intervention-prior is flat in the full model, this amounts to a simple unbiased weighing of intervention effects
+    \end{itemize}
+    \item for the one-variable case, only the full causal model $M^{\mathrm{cog,1V}}_{\mathrm{full}}$ in Table~\ref{tab:intervention-prob-tables-1V-full} is relevant, as all causal descriptions in (\ref{bsp:improved-1V-stimuli}) should induce the finest level of representational granularity
+  \end{itemize}
+  \item the causal mutual informativity of any model shown in Tables~\ref{tab:intervention-prob-tables-2V} and \ref{tab:intervention-prob-tables-1V} is calculated by the formula above; under the default assumption of flat intervention priors, the cases relevant for the \theirs approach are all straightforward (but not quite so for the models in Tables~\ref{tab:intervention-prob-tables-1V-one-value} and \ref{tab:intervention-prob-tables-1V-two-values}, which are relevant for the \ours approach)
+  \item based on the representational complexity of the relevant models, the \theirs approach is committed to assuming that $c_{M^{\mathrm{cog,1V}}_{\mathrm{full}}} > c_{M^{\mathrm{cog,1V}}_{X_{1}}}$
+  \item potential additions:
+  \begin{itemize}
+    \item \mf{maybe add that $I(X_{1}, X_{2} ; Y) \ge I(X_{1} ; Y)$ and that equality holds only if $Y \perp X_{2} \mid X_{1}$}
+    \item \mf{maybe mention that the account, as stated, cannot predict a difference between what K\&L call ``good'' and ``bad'' cases? --- this could be picked up to motivate pointwise-MI below}
+    \item \mf{maybe add that the account is obviously wrong for the one-variable case: if $p_{1}$ is high and all other values $p_{i}$ are low, statements ``$X=x_{1}$ causes $Y=1$'' and ``$X \in \set{x_{1}, x_{2}}$ causes $Y=1$'' are predicted to be equivalent ... which is non-sense}
+  \end{itemize}
+\end{itemize}
+
+\begin{table}[t]
+
+  \centering
+  \footnotesize
+
+  \begin{subtable}[t]{0.48\textwidth}
+    \centering
+    \begin{tabular}{cccc}
+      % & & intervention & intervention \\
+      & & prior & effect \\
+      $X_1$ & $X_2$ & $Q(\dots)$ & $P(Y=1 \mid \dots)$ \\ \midrule
+      $\textcolor{shimmer-main}{x_{1,1}}$ & $\textcolor{crayola-main}{x_{2,1}}$ & $q_{1}$ & $p_{1}$\\
+      $\textcolor{shimmer-main}{x_{1,1}}$ & $\textcolor{opal-main}{x_{2,2}}$    & $q_{2}$ & $p_{2}$\\
+      $\textcolor{fern-main}{x_{1,2}}$    & $\textcolor{crayola-main}{x_{2,1}}$ & $q_{3}$ & $p_{3}$\\
+      $\textcolor{fern-main}{x_{1,2}}$    & $\textcolor{opal-main}{x_{2,2}}$    & $q_{4}$ & $p_{4}$\\ \bottomrule
+    \end{tabular}
+    \caption{full two-variable model}
+    \label{tab:intervention-prob-tables-2V-full}
+  \end{subtable}
+  %
+  \hfill
+  \begin{subtable}[t]{0.48\textwidth}
+    \centering
+    \begin{tabular}{ccc}
+      & prior & effect \\
+      $X_1$ & $Q(\dots)$ & $P(Y=1 \mid \dots)$ \\ \midrule
+      $\textcolor{shimmer-main}{x_{1,1}}$ & $q_{1} + q_{2}$ & $\sum_{i \in \set{1,2}} q_{i}p_{i} / \sum_{i \in \set{1,2}} q_{i}$ \\
+      $\textcolor{fern-main}{x_{1,2}}$    & $q_{3} + q_{4}$ & $\sum_{i \in \set{3,4}} q_{i}p_{i} / \sum_{i \in \set{3,4}} q_{i}$ \\ \bottomrule
+    \end{tabular}
+    \caption{pruned model with $X_{2}$ omitted; priors are summed and effects are prior-weighted averages}
+    \label{tab:intervention-prob-tables-2V-pruned}
+  \end{subtable}
+
+  \caption{Full and compressed models for the two-variable case}
+  \label{tab:intervention-prob-tables-2V}
+\end{table}
+
+
+\begin{table}[t]
+
+  \centering
+
+    \footnotesize
+
+  \begin{subtable}{0.31\textwidth}
+    \centering
+    \begin{tabular}{ccc}
+      & prior & effect \\
+      $X$                               & $Q(\dots)$  & $P(Y=1 \mid \dots)$ \\ \midrule
+      $\textcolor{shimmer-main}{x_{1}}$ & $q_{1}$ & $p_{1}$ \\
+      $\textcolor{fern-main}{x_{2}}$    & $q_{2}$ & $p_{2}$ \\
+      $\textcolor{crayola-main}{x_{3}}$ & $q_{3}$ & $p_{3}$ \\
+      $\textcolor{opal-main}{x_{4}}$    & $q_{4}$ & $p_{4}$ \\ \bottomrule
+    \end{tabular}
+    \caption{full one-variable model}
+    \label{tab:intervention-prob-tables-1V-full}
+  \end{subtable}
+  %
+  \hfill
+  \begin{subtable}{0.31\textwidth}
+    \centering
+    \begin{tabular}{ccc}
+      & prior & effect \\
+      $X^{\mid X = {\textcolor{shimmer-main}{x_1}} }$ & $Q(\dots)$ & $P(Y=1 \mid \dots)$ \\ \midrule
+      $\textcolor{shimmer-main}{x_{1}}$                                                                   & $q_{1}$ & $p_{1}$ \\
+      $\set{\textcolor{fern-main}{x_{2}}, \textcolor{crayola-main}{x_{3}}, \textcolor{opal-main}{x_{4}} }$ & $1-q_{1}$ & $\sum_{i=2}^{4} q_{i}p_{i} / \sum_{i=2}^{4}q_{i} $ \\\bottomrule
+    \end{tabular}
+    \caption{one-value compression \\ ``$X={\textcolor{shimmer-main}{x_{1}}}$ causes $Y=1$.''}
+    \label{tab:intervention-prob-tables-1V-one-value}
+  \end{subtable}
+  %
+  \hfill
+  \begin{subtable}{0.31\textwidth}
+    \centering
+    \begin{tabular}{ccc}
+      & prior & effect \\
+      $X^{\mid X \in \{ {\textcolor{shimmer-main}{x_1}} , {\textcolor{fern-main}{x_2}} \}}$ & $Q(\dots)$   & $P(Y=1 \mid \dots)$              \\ \midrule
+      $\set{\textcolor{shimmer-main}{x_{1}}, \textcolor{fern-main}{x_{2}}}$      &  $q_{1} + q_{2}$             & $\sum_{i \in \set{1,2}} q_{i}p_{i} / \sum_{i \in \set{1,2}} q_{i}$ \\
+      $\set{ \textcolor{crayola-main}{x_{3}}, \textcolor{opal-main}{x_{4}} }$    &  $q_{3} + q_{4}$             & $\sum_{i \in \set{3,4}} q_{i}p_{i} / \sum_{i \in \set{3,4}} q_{i}$ \\\bottomrule
+    \end{tabular}
+    \caption{two-value compression \\ ``$X \in \set{\textcolor{shimmer-main}{x_{1}}, \textcolor{fern-main}{x_{2}}}$ causes $Y=1$.''}
+    \label{tab:intervention-prob-tables-1V-two-values}
+  \end{subtable}
+
+  \caption{Full and compressed models for the one-variable case}
+  \label{tab:intervention-prob-tables-1V}
+\end{table}
+
+\subsubsection{The binary communicative causal compression account}
+\label{sec:comm-caus-compr}
+
+\begin{itemize}
+  \item the \ours account is similar to K\&L's cognitive approach in that it also subscribes to the idea that causal descriptions are judged based on considerations of a trade-off between (causal) information and complexity;
+  \item however, the \ours approach rests on three key assumptions that deviate from the \theirs account:
+  \begin{enumerate}
+    \item the \ours account assumes that participants' judgements for a causal statement $S$ depend not on the mental representation $M_{S}$ that $S$ triggers, but on the statement $S$ itself; i.e., the \ours approach assumes that participants judge the very descriptions themselves as vehicles of communicating causal information (which is a form of causal compression, too!); this conceptual difference then also entails differences for scoring causal information and complexity
+    \item according to the communicative view, the information carried by a causal statement should be evaluated based on an \textit{ad hoc} causal concept (as formulated in language), which is usually a \textit{binary} causal concept, given the propositional/descriptive nature of language (unless pragmatic alternatives are contextually salient; \mf{maybe spell this out; currently left open})
+    \item rather than looking at the complexity of a mental representations $M_{S}$, the \ours approach considers the complexity of the statement $S$ itself; we focus here on $S$'s logical complexity, but complexity of the surface form may also come into play
+  \end{enumerate}
+  \item as a result of the binary construction of \emph{ad hoc} causes, the communicative approach can utilize other measures, beyond causal mutual information; a prominent example is Cheng's causal power, which is defined originally for situations of evaluating a single binary cause for a single binary effect \citep{Cheng1997:From-Covariatio}
+  \item the predictions about the \textit{ad hoc} binary compressions enailed by the communicative account are shown in Figures~\ref{fig:predictions-KLvsOurs-Ours2V} and \ref{fig:predictions-KLvsOurs-Ours1V}: in all cases considered here, the linguistic form that describes the cause is taken to induce a binary partition between whatever values are picked out as belonging to the cause, against the complement set
+  \begin{itemize}
+    \item the causal models relevant for evaluating formalizations of causal power for the \ours approach are shown in Tables~\ref{tab:intervention-prob-tables-2V} and \ref{tab:intervention-prob-tables-1V}
+    \item here, the model in Table~\ref{tab:intervention-prob-tables-1V-one-value} is noteworthy, because even if intervention priors in the full model (for the one-variable case) are assumed to be flat, the priors of the compressed model in in Table~\ref{tab:intervention-prob-tables-1V-one-value}, if calculated by a standard ``lumping'' assumption, would not be; we explore these variations, which is why the models are explicitly spelled out in this way in Tables~\ref{tab:intervention-prob-tables-2V} and \ref{tab:intervention-prob-tables-1V}, but stress that the default in all cases is that the intervention priors are flat (no matter how they are derived from some less compressed model)
+  \end{itemize}
+  \item the communicative approach then predicts that a statement $S$ is preferable proportionally to how much relevant information $\mathrm{CausalRelevance\left(M^{\mathrm{ling}}_{S}\right)}$ is expressed by the (binary, context-dependent) linguistic meaning $M^{\mathrm{ling}}_{S}$ (overloading the notation from above to stress analogy) and inverse proportional to the (non-negative) complexity $c_{S}$ of the statement $S$ itself: \\
+  \begin{itemize}
+    \item \textit{utility of a statement $S$ based on the ComnuniCause approach is:}
+    \begin{align*}
+      \mathrm{U_{\mathrm{cog}}}(S) = \mathrm{CausalRelevance\left(M^{\mathrm{ling}}_{S}\right)} - c_{S}
+    \end{align*}
+    \begin{itemize}
+      \item notice that the model $M^{\mathrm{cog}}_{S}$ associated with $S$ in the cognitive account can be different from the (causal-relevance) meaning $M^{\mathrm{ling}}_{S}$ (which can also be construed as a lumped / pruned model) assumed by the (binary) communicative account (see Figure~\ref{fig:predictions-KLvsOurs})
+      \item likewise, mental model costs $c_{M}$ may differ from linguistic complexity $c_{S}$ (as argued above)
+    \end{itemize}
+  \end{itemize}
+  \item we consider different notions of (broadly construed) ``causal relevance,'' all of which are straightforward to calculate from the specifications of the corresponding (uncompressed and uncompressed) models in Tables~\ref{tab:intervention-prob-tables-2V} and \ref{tab:intervention-prob-tables-1V}:
+  \begin{itemize}
+    \item based on \textbf{causal mutual information}, the (communicative) utility of statement $S$ is: $\mathrm{cMI}(M^{\mathrm{ling}}_{S}) - c_{S}$
+    \begin{itemize}
+      \item the use of causal mutual information here inherits the conceptual problem (\mf{not yet mentioned above}) that we cannot distinguish between statements which mix up the cause-effect relation
+    \end{itemize}
+    \item based on \textbf{point-wise (causal) mutual information}, the (communicative) utility of statement $S$ is: $\mathrm{pMI}(M^{\mathrm{ling}}_{S}) - c_{S}$
+    \begin{itemize}
+      \item for example, the point-wise (causal) mutual information for the statement $X \in \set{x_{1}, x_{2}}$ in the one variable case would look at the priors and intervention effects in Table~\ref{tab:intervention-prob-tables-1V-two-values} and compute $\mathrm{pMI}(X \in \set{x_{1}, x_{2}} ; Y = 1)$ as usual
+    \end{itemize}
+    \item based on \textbf{causal power}, the (communicative) utility of statement $S$ is $\mathrm{causalPower}(M^{\mathrm{ling}}_{S}) - c_{S}$, where causal power is defined (as usual) as
+    \begin{align*}
+      \mathrm{causalPower}(X;Y) = \frac{P(Y=1 \mid X=1) - P(Y=1 \mid X=0)}{P(Y=0 \mid X=0)}
+    \end{align*}
+  \end{itemize}
+
+
+\end{itemize}
+
+
+\printbibliography[heading=bibintoc]
+
+\end{document}
