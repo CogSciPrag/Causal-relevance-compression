@@ -443,10 +443,10 @@ export default {
 }
 
 :root {
-  --manip-1: #7581B3;
-  --manip-2: #C65353;
-  --manip-3: #99C2C2;
-  --manip-4: #E2BA78;
+  --manip-1: #4477AA;
+  --manip-2: #CCBB44;
+  --manip-3: #228833;
+  --manip-4: #EE6677;
 }
 
 .manip {
