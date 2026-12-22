@@ -5,8 +5,8 @@ Drol,1V,A,cause,1-2,Inoculating Drol into oak or maple chips causes them to have
 Drol,1V,A,cause,1-3,Inoculating Drol into oak or alder chips causes them to have bumpy stems.
 Drol,1V,B,cause,1-2,Inoculating Drol into oak or maple chips causes them to have bumpy stems.
 Drol,1V,B,prevent,3-4,Inoculating Drol into alder or poplar chips prevents them from having bumpy stems.
-Drol,1V,B,cause,1-2-3,"Inoculating Drol into oak, maple or alder chips causes them to have bumpy stems."
-Drol,1V,B,prevent,2-3-4,"Inoculating Drol into maple, alder or poplar chips prevents them from having bumpy stems."
+Drol,1V,B,cause,1-2-3,"Inoculating Drol into oak, maple, or alder chips causes them to have bumpy stems."
+Drol,1V,B,prevent,2-3-4,"Inoculating Drol into maple, alder, or poplar chips prevents them from having bumpy stems."
 Drol,2V,A,cause,1-2-3,Planting Drol in high-mineral or high-sodium soil causes them to have bumpy stems.
 Drol,2V,A,prevent,4,"Planting Drol in low-mineral, low-sodium soil prevents them from having bumpy stems."
 Drol,2V,A,cause,1,"Planting Drol in high-mineral, high-sodium soil causes them to have bumpy stems."
@@ -22,8 +22,8 @@ Bricofly,1V,A,cause,1-2,Feeding Bricofly larvae rice or wheat causes them to dev
 Bricofly,1V,A,cause,1-3,Feeding Bricofly larvae rice or oats causes them to develop blue wings.
 Bricofly,1V,B,cause,1-2,Feeding Bricofly larvae rice or wheat causes them to develop blue wings.
 Bricofly,1V,B,prevent,3-4,Feeding Bricofly larvae oats or barley prevents them from developing blue wings.
-Bricofly,1V,B,cause,1-2-3,"Feeding Bricofly larvae rice, wheat or oats causes them to develop blue wings."
-Bricofly,1V,B,prevent,2-3-4,"Feeding Bricofly larvae wheat, oats or barley prevents them from developing blue wings."
+Bricofly,1V,B,cause,1-2-3,"Feeding Bricofly larvae rice, wheat, or oats causes them to develop blue wings."
+Bricofly,1V,B,prevent,2-3-4,"Feeding Bricofly larvae wheat, oats, or barley prevents them from developing blue wings."
 Bricofly,2V,A,cause,1-2-3,Raising Bricofly larvae in a warm or humid tank causes them to develop blue wings.
 Bricofly,2V,A,prevent,4,"Raising Bricofly larvae in a cold, dry tank prevents them from developing blue wings."
 Bricofly,2V,A,cause,1,"Raising Bricofly larvae in a warm, humid tank causes them to develop blue wings."
@@ -33,38 +33,37 @@ Bricofly,2V,B,prevent,3,"Raising Bricofly larvae in a cold, humid tank prevents 
 Bricofly,2V,B,cause,1-3-4,Raising Bricofly larvae in a cold or humid tank causes them to develop blue wings.
 Bricofly,2V,B,cause,1,"Raising Bricofly larvae in a warm, humid tank causes them to develop blue wings."
 Bricofly,2V,B,cause,4,"Raising Bricofly larvae in a cold, dry tank causes them to develop blue wings."
-Chapagite,1V,A,cause,1,Placing Chapagite rocks in an atmosphere of pure oxygen causes them to develop fissures.
-Chapagite,1V,A,prevent,4,Placing Chapagite rocks in an atmosphere of pure argon prevents them from developing fissures.
-Chapagite,1V,A,cause,1-2,Placing Chapagite rocks in an atmosphere of pure oxygen or nitrogen causes them to develop fissures.
-Chapagite,1V,A,cause,1-3,Placing Chapagite rocks in an atmosphere of pure oxygen or helium causes them to develop fissures.
-Chapagite,1V,B,cause,1-2,Placing Chapagite rocks in an atmosphere of pure oxygen or nitrogen causes them to develop fissures.
-Chapagite,1V,B,prevent,3-4,Placing Chapagite rocks in an atmosphere of pure helium or argon prevents them from developing fissures.
-Chapagite,1V,B,cause,1-2-3,"Placing Chapagite rocks in an atmosphere of pure oxygen, nitrogen or helium causes them to develop fissures."
-Chapagite,1V,B,prevent,2-3-4,"Placing Chapagite rocks in an atmosphere of pure nitrogen, helium or argon prevents them from developing fissures."
-Chapagite,2V,A,cause,1-2-3,Placing Chapagite rocks in warm or salty water causes them to develop fissures.
-Chapagite,2V,A,prevent,4,"Placing Chapagite rocks in cold, fresh water prevents them from developing fissures."
-Chapagite,2V,A,cause,1,"Placing Chapagite rocks in warm, salty water causes them to develop fissures."
-Chapagite,2V,A,prevent,2-3-4,Placing Chapagite rocks in cold or fresh water prevents them from developing fissures.
-Chapagite,2V,B,cause,1-2-4,Placing Chapagite rocks in warm or fresh water causes them to develop fissures.
-Chapagite,2V,B,prevent,3,"Placing Chapagite rocks in cold, salty water prevents them from developing fissures."
-Chapagite,2V,B,cause,1-3-4,Placing Chapagite rocks in cold or salty water causes them to develop fissures.
-Chapagite,2V,B,cause,1,"Placing Chapagite rocks in warm, salty water causes them to develop fissures."
-Chapagite,2V,B,cause,4,"Placing Chapagite rocks in cold, fresh water causes them to develop fissures."
-Filigan,1V,A,cause,1,Suspending Filigan particles in distilled water causes them to lose their 'legs'.
-Filigan,1V,A,prevent,4,Suspending Filigan particles in sewage water prevents them from losing their 'legs'.
-Filigan,1V,A,cause,1-2,Suspending Filigan particles in distilled or pond water causes them to lose their 'legs'.
-Filigan,1V,A,cause,1-3,Suspending Filigan particles in distilled water or seawater causes them to lose their 'legs'.
-Filigan,1V,B,cause,1-2,Suspending Filigan particles in distilled or pond water causes them to lose their 'legs'.
-Filigan,1V,B,prevent,3-4,Suspending Filigan particles in seawater or sewage water prevents them from losing their 'legs'.
-Filigan,1V,B,cause,1-2-3,"Suspending Filigan particles in distilled water, pond water or seawater causes them to lose their 'legs'."
-Filigan,1V,B,prevent,2-3-4,"Suspending Filigan particles in pond water, seawater or sewage water prevents them from losing their 'legs'."
-Filigan,2V,A,cause,1-2-3,Suspending Filigan particles in an acidic or shaken solution causes them to lose their 'legs'.
-Filigan,2V,A,prevent,4,"Suspending Filigan particles in an alkaline, unshaken solution prevents them from losing their 'legs'."
-Filigan,2V,A,cause,1,"Suspending Filigan particles in an acidic, shaken solution causes them to lose their 'legs'."
-Filigan,2V,A,prevent,2-3-4,Suspending Filigan particles in an alkaline or unshaken solution prevents them from losing their 'legs'.
-Filigan,2V,B,cause,1-2-4,Suspending Filigan particles in an acidic or unshaken solution causes them to lose their 'legs'.
-Filigan,2V,B,prevent,3,"Suspending Filigan particles in an alkaline, shaken solution prevents them from losing their 'legs'."
-Filigan,2V,B,cause,1-3-4,Suspending Filigan particles in an alkaline or shaken solution causes them to lose their 'legs'.
-Filigan,2V,B,cause,1,"Suspending Filigan particles in an acidic, shaken solution causes them to lose their 'legs'."
-Filigan,2V,B,cause,4,"Suspending Filigan particles in an alkaline, unshaken solution causes them to lose their 'legs'."
-
+Chapagite,1V,A,cause,1,Placing Chapagite rocks in an atmosphere of pure helium causes them to develop fissures.
+Chapagite,1V,A,prevent,4,Placing Chapagite rocks in an atmosphere of pure krypton prevents them from developing fissures.
+Chapagite,1V,A,cause,1-2,Placing Chapagite rocks in an atmosphere of pure helium or neon causes them to develop fissures.
+Chapagite,1V,A,cause,1-3,Placing Chapagite rocks in an atmosphere of pure helium or argon causes them to develop fissures.
+Chapagite,1V,B,cause,1-2,Placing Chapagite rocks in an atmosphere of pure helium or neon causes them to develop fissures.
+Chapagite,1V,B,prevent,3-4,Placing Chapagite rocks in an atmosphere of pure argon or krypton prevents them from developing fissures.
+Chapagite,1V,B,cause,1-2-3,"Placing Chapagite rocks in an atmosphere of pure helium, neon, or argon causes them to develop fissures."
+Chapagite,1V,B,prevent,2-3-4,"Placing Chapagite rocks in an atmosphere of pure neon, argon, or krypton prevents them from developing fissures."
+Chapagite,2V,A,cause,1-2-3,Placing Chapagite rocks in warm or high-pressure helium causes them to develop fissures.
+Chapagite,2V,A,prevent,4,"Placing Chapagite rocks in cold, low-pressure helium prevents them from developing fissures."
+Chapagite,2V,A,cause,1,"Placing Chapagite rocks in warm, high-pressure helium causes them to develop fissures."
+Chapagite,2V,A,prevent,2-3-4,Placing Chapagite rocks in cold or low-pressure helium prevents them from developing fissures.
+Chapagite,2V,B,cause,1-2-4,Placing Chapagite rocks in warm or low-pressure helium causes them to develop fissures.
+Chapagite,2V,B,prevent,3,"Placing Chapagite rocks in cold, high-pressure helium prevents them from developing fissures."
+Chapagite,2V,B,cause,1-3-4,Placing Chapagite rocks in cold or high-pressure helium causes them to develop fissures.
+Chapagite,2V,B,cause,1,"Placing Chapagite rocks in warm, high-pressure helium causes them to develop fissures."
+Chapagite,2V,B,cause,4,"Placing Chapagite rocks in cold, low-pressure helium causes them to develop fissures."
+Filigan,1V,A,cause,1,Suspending Filigan particles in type A blood causes them to lose their 'legs'.
+Filigan,1V,A,prevent,4,Suspending Filigan particles in type O blood prevents them from losing their 'legs'.
+Filigan,1V,A,cause,1-2,Suspending Filigan particles in type A or type B blood causes them to lose their 'legs'.
+Filigan,1V,A,cause,1-3,Suspending Filigan particles in type A or type AB blood causes them to lose their 'legs'.
+Filigan,1V,B,cause,1-2,Suspending Filigan particles in type A or type B blood causes them to lose their 'legs'.
+Filigan,1V,B,prevent,3-4,Suspending Filigan particles in type AB or type O blood prevents them from losing their 'legs'.
+Filigan,1V,B,cause,1-2-3,"Suspending Filigan particles in type A, type B, or type AB blood causes them to lose their 'legs'."
+Filigan,1V,B,prevent,2-3-4,"Suspending Filigan particles in type B, type AB, or type O blood prevents them from losing their 'legs'."
+Filigan,2V,A,cause,1-2-3,Suspending Filigan particles in filtered or shaken blood causes them to lose their 'legs'.
+Filigan,2V,A,prevent,4,"Suspending Filigan particles in unfiltered, unshaken blood prevents them from losing their 'legs'."
+Filigan,2V,A,cause,1,"Suspending Filigan particles in filtered, shaken blood causes them to lose their 'legs'."
+Filigan,2V,A,prevent,2-3-4,Suspending Filigan particles in unfiltered or unshaken blood prevents them from losing their 'legs'.
+Filigan,2V,B,cause,1-2-4,Suspending Filigan particles in filtered or unshaken blood causes them to lose their 'legs'.
+Filigan,2V,B,prevent,3,"Suspending Filigan particles in unfiltered, shaken blood prevents them from losing their 'legs'."
+Filigan,2V,B,cause,1-3-4,Suspending Filigan particles in unfiltered or shaken blood causes them to lose their 'legs'.
+Filigan,2V,B,cause,1,"Suspending Filigan particles in filtered, shaken blood causes them to lose their 'legs'."
+Filigan,2V,B,cause,4,"Suspending Filigan particles in unfiltered, unshaken blood causes them to lose their 'legs'."

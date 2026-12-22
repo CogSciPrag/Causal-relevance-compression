@@ -1,9 +1,8 @@
 <template>
   <Experiment title="Summarizing scientific findings">
-
     <InstructionScreen title="Instructions">
       <p>
-        For this research study you will be asked to consider various scenarios and indicate how you would respond.
+        In this study you will be asked to consider findings from four fictional scientific reports and indicate how you would summarise the findings of each.
         </p>
         <p>
         Please read the information carefully – your responses are crucial for our research!
@@ -12,105 +11,109 @@
       <div v-if="$magpie.debug" class="debug-info">
         <strong>DEBUG – sampled condition</strong><br>
         <span v-for="block in trial.blocks" :key="block.index">
-          screen {{ block.index + 1 }}: {{ block.vignette }} {{ block.type }}-{{ block.variant }}
+          report {{ block.index + 1 }}: {{ block.vignette }} {{ block.type }}-{{ block.variant }}
           (p = {{ block.probabilities }})<br>
         </span>
       </div>
     </InstructionScreen>
 
-    <template v-for="(part, pi) in trial.parts">
-    <InstructionScreen :key="'intro-' + pi" title="Instructions">
+    <template v-for="(block, b) in trial.blocks">
+    <InstructionScreen :key="'intro-' + b" title="Instructions">
 
       <p>
-        {{ pi === 0 ? 'Suppose' : 'Now suppose' }} that you are asked to briefly summarize the findings of {{ pi === 0 ? 'a' : 'another' }} scientific report on {{ part.introduction }}, as shown in the illustration on the right.
+        {{ b === 0 ? 'First, a group of scientists' : 'Next, the scientists' }} conducted experiments with {{ block.introduction }}, as shown in the illustration on the right.
       </p>
-      <div class="img-row" style="--img-height: 200px">
-        <img :src="part.images.absent">
-        <img :src="part.images.present">
+      <div class="img-row">
+        <img :src="block.images.absent">
+        <img :src="block.images.present">
       </div>
       <p>
-       You'll see results from two experiments in the report, each followed by several statements which you will rate.
+       The following page displays the results published in their report, followed by several statements which you will rate.
       </p>
     </InstructionScreen>
 
-    <Screen v-for="(block, j) in part.blocks" :key="'rating-' + block.index" label="rating">
+    <Screen :key="'rating-' + b" label="rating">
       <Slide>
-        <h1>{{ part.vignette }} - Experiment {{ j + 1 }}</h1>
+        <h1>{{ block.vignette }}</h1>
 
         <div class="text-block">
-          {{ j === 0 ? 'First' : 'Second' }}, the report describes the outcomes of controlled experiments that involve <span v-html="hl(block.description, block)" />
-            <br><br>The precise findings of the report are as follows:
-          <table class="findings">
-            <tbody>
-              <tr v-for="(row, i) in block.rows" :key="i">
-                <td class="manipulation" v-html="hl(row.manipulation, block)" />
-                <td class="icons">
-                  <img
-                    v-for="k in iconsPerRow"
-                    :key="k"
-                    :src="k <= row.nPresent ? part.images.miniPresent : part.images.miniAbsent"
-                  >
-                </td>
-                <td class="pct"><strong>{{ row.pct }}%</strong> {{ block.outcome }}</td>
-              </tr>
-            </tbody>
-          </table>
+          <p>
+            The scientists conducted controlled experiments that involved <span v-html="hl(block.description, block)" />
+            {{ block.nature }} The results they published are as follows:</p>
+          <div class="report">
+          <h2 class="report-title">Report</h2>
+
+          <ul class="report-points">
+            <li>A total of {{ block.rows.length * iconsPerRow }} {{ block.vignette }} {{ block.subjectPlural }} were tested, {{ iconsPerRow }} under each of the four {{ block.type === '2V' ? 'combinations of conditions' : 'conditions' }}.</li>
+            <li>Across all conditions, <strong>{{ block.averagePct }}%</strong> of the {{ block.vignette }} {{ block.subjectPlural }} {{ block.outcome }}.</li>
+          </ul>
+          <h3 class="report-subtitle">Results by condition</h3>
+          <div class="findings">
+            <div v-for="(row, i) in block.rows" :key="i" class="finding">
+              <div class="finding-head">
+                <span class="manipulation" v-html="hl(row.manipulation, block)" />
+                <span class="pct"><strong>{{ row.pct }}%</strong> {{ block.outcome }}</span>
+              </div>
+              <div class="icon-line">
+                <span class="icon-label">{{ block.labels.present }}</span>
+                <img v-for="k in row.nPresent" :key="'p' + k" :src="block.images.miniPresent">
+              </div>
+              <div class="icon-line">
+                <span class="icon-label">{{ block.labels.absent }}</span>
+                <img v-for="k in iconsPerRow - row.nPresent" :key="'a' + k" :src="block.images.miniAbsent">
+              </div>
+            </div>
+          </div>
+          </div>
         </div>
 
-        <button v-if="!showRatings[block.index]" @click="revealRatings(block.index)">Next</button>
+        <button v-if="!showRatings[b]" @click="revealRatings(b)">Next</button>
 
         <template v-else>
-          <hr class="section-divider">
           <div class="text-block">
             <p>
               On a scale of 1 (very bad) to 7 (very good), please rate how good
               it would be to include each of the following statements in your
-              summary of the findings for this part of this report. You may include as many
+              summary of the findings of this report. You may include as many
               statements as you like in your summary. The statements are shown one at a time.
             </p>
 
-            <div v-for="s in [block.statements[current[block.index]]]" :key="s.id" class="item">
-              <p class="hint">Statement {{ current[block.index] + 1 }} of {{ block.statements.length }}</p>
+            <div v-for="s in [block.statements[current[b]]]" :key="s.id" class="item">
+              <p class="hint">Statement {{ current[b] + 1 }} of {{ block.statements.length }}</p>
               <p class="statement" v-html="hl(s.statement, block)" />
               <RatingInput
                 left="very bad"
                 right="very good"
-                :response.sync="ratings[block.index][s.id]"
+                :response.sync="ratings[b][s.id]"
               />
             </div>
           </div>
 
-          <p class="hint" :style="{ visibility: currentRated(block.index) ? 'hidden' : 'visible' }">
+          <button
+            v-if="currentRated(b)"
+            @click="nextStatement(b)"
+          >Next</button>
+          <p v-else class="hint">
             Please respond to the statement to continue.
           </p>
-          <button
-            :disabled="!currentRated(block.index)"
-            :style="{ visibility: currentRated(block.index) ? 'visible' : 'hidden' }"
-            @click="nextStatement(block.index)"
-          >Next</button>
         </template>
       </Slide>
     </Screen>
 
-    <Screen :key="'comprehension-' + pi" label="comprehension">
+    <Screen :key="'comprehension-' + b" label="comprehension">
       <Slide>
         <div class="text-block">
-          <p>What is the name of the {{ part.comprehension.subject }} studied in the report you were asked to summarize on the previous pages?</p>
+          <p>What is the name of the {{ block.comprehension.subject }} studied in the report you were asked to summarize on the previous pages?</p>
           <MultipleChoiceInput
-            :options="[
-              part.comprehension.option_1,
-              part.comprehension.option_2,
-              part.comprehension.option_3,
-              part.comprehension.option_4
-            ]"
-            :response="compResponse[pi]"
-            @update:response="$set(compResponse, pi, $event)"
+            :options="block.comprehensionOptions"
+            :response="compResponse[b]"
+            @update:response="$set(compResponse, b, $event)"
           />
         </div>
         <button
-          :disabled="compResponse[pi] === null"
-          :style="{ visibility: compResponse[pi] === null ? 'hidden' : 'visible' }"
-          @click="saveComprehension(pi)"
+          :disabled="compResponse[b] === null"
+          :style="{ visibility: compResponse[b] === null ? 'hidden' : 'visible' }"
+          @click="saveComprehension(b)"
         >Next</button>
       </Slide>
     </Screen>
@@ -129,31 +132,51 @@ import probabilities from './trials/probabilities.csv';
 import statements from './trials/statements.csv';
 import comprehension from './trials/comprehension.csv';
 
-// Design: two of the vignettes are sampled (random order); one gets probability
-// variant A, the other variant B (random assignment). Each vignette shows both types
-// (1V and 2V) in random order, so every participant sees 1V-A, 1V-B, 2V-A and 2V-B.
-const sampledVignettes = _.sampleSize(_.uniq(vignettes.map((r) => r.vignette)), 2);
-const sampledVariants = _.shuffle(['A', 'B']);
+// Design: every participant sees the four conditions 1V-A, 1V-B, 2V-A and 2V-B
+// (type-variant) in random order. The four vignettes are randomly assigned to them,
+// one vignette per condition.
+const CONDITIONS = [
+  { type: '1V', variant: 'A' },
+  { type: '1V', variant: 'B' },
+  { type: '2V', variant: 'A' },
+  { type: '2V', variant: 'B' }
+];
+const sampledConditions = _.shuffle(CONDITIONS);
+const sampledVignettes = _.shuffle(_.uniq(vignettes.map((r) => r.vignette)));
+if (sampledVignettes.length !== CONDITIONS.length) {
+  throw new Error(`Expected ${CONDITIONS.length} vignettes, found ${sampledVignettes.length}`);
+}
 
-// Number of icons per row in the findings table
+// Number of icons per intervention in the findings (split over the with/without lines)
 const ICONS_PER_ROW = 20;
 
 // Colours every manipulation term: <span class="manip manip-k">, k = 1..4 = the value's
 // position in the `highlight` column of vignettes.csv ("|" between values, ";" between
 // alternative wordings of one value). Matching is case-insensitive and on whole words;
+// terms may contain spaces and punctuation, e.g. "high (50% or above)";
 // longer terms are matched first, so "unshaken" is not coloured as "un" + "shaken".
-// Text is HTML-escaped first.
+// Text is HTML-escaped first; only the plain formatting tags <b>, <i>, <strong>, <em>
+// (no attributes) are let through, so they can be used in the CSV files.
 function highlight(text, levels) {
   const escaped = _.escape(text);
   const colourOf = {};
   levels.forEach((terms, k) => terms.forEach((t) => (colourOf[t.toLowerCase()] = k + 1)));
   const terms = Object.keys(colourOf);
-  if (!terms.length) return escaped;
   const pattern = _.sortBy(terms, (t) => -t.length).map(_.escapeRegExp).join('|');
-  return escaped.replace(
-    new RegExp(`\\b(${pattern})\\b`, 'gi'),
-    (m) => `<span class="manip manip-${colourOf[m.toLowerCase()]}">${m}</span>`
-  );
+  const coloured = !terms.length
+    ? escaped
+    : escaped.replace(
+        // "not preceded/followed by a word character" instead of \b, so terms may
+        // start or end with punctuation, e.g. "high (50% or above)"
+        // (prefix captured instead of a lookbehind, for older Safari)
+        new RegExp(`(^|\\W)(${pattern})(?!\\w)`, 'gi'),
+        (m, pre, t) => `${pre}<span class="manip manip-${colourOf[t.toLowerCase()]}">${t}</span>`
+      );
+  return coloured.replace(/&lt;(\/?)(b|i|strong|em)&gt;/gi, '<$1$2>');
+}
+
+function pluralize(noun) {
+  return /(s|x|z|ch|sh)$/.test(noun) ? noun + 'es' : noun + 's';
 }
 
 function makeBlock(vignette, type, variant) {
@@ -165,28 +188,48 @@ function makeBlock(vignette, type, variant) {
   if (!probs) {
     throw new Error(`No row in probabilities.csv for type=${type}, variant=${variant}`);
   }
+  const comp = comprehension.find((r) => r.vignette === vignette);
+  if (!comp) {
+    throw new Error(`No row in comprehension.csv for vignette=${vignette}`);
+  }
   const pcts = [probs.p1, probs.p2, probs.p3, probs.p4];
 
   // id = row order within this vignette x type x variant
   const blockStatements = statements
     .filter(
-      (r) => r.vignette === vignette && r.type === type && r.variant === probs.variant
+      (r) => r.vignette === vignette && r.type === type && r.variant === variant
     )
     .map((r, i) => ({ ...r, id: i + 1 }));
   if (blockStatements.length === 0) {
     throw new Error(
-      `No statements found in statements.csv for vignette=${vignette}, type=${type}, variant=${probs.variant}`
+      `No statements found in statements.csv for vignette=${vignette}, type=${type}, variant=${variant}`
     );
   }
 
   return {
     vignette,
     type,
-    variant: probs.variant,
+    variant,
+    introduction: vig.introduction,
+    images: vignetteImages(vignette),
+    comprehension: comp,
+    // answer options in random order (shuffled once, so stable across re-renders)
+    comprehensionOptions: _.shuffle(
+      [1, 2, 3, 4].map((k) => comp[`option_${k}`])
+    ),
     probabilities: pcts.join('|'),
+    // plural of the subject noun ("mushrooms", "particles") for running text
+    subjectPlural: pluralize(comp.subject),
+    // mean outcome frequency across the four conditions (equal n per condition),
+    // rounded to at most one decimal
+    averagePct: Math.round((pcts.reduce((a, p) => a + Number(p), 0) / pcts.length) * 10) / 10,
     description: vig.description,
+    // "In nature, ..." sentence: base rates of the four conditions (equal)
+    nature: vig.nature,
     // short outcome phrase shown after the percentage, e.g. "develop blue wings"
     outcome: vig.outcome,
+    // short labels in front of the two icon lines, e.g. "lost legs" / "kept legs"
+    labels: { present: vig.label_present, absent: vig.label_absent },
     // terms to colour in description, findings and statements: one array of
     // alternative wordings per value (index = colour - 1)
     highlightLevels: (vig.highlight || '')
@@ -220,27 +263,19 @@ function vignetteImages(v) {
   };
 }
 
-// One part per sampled vignette, each with its 1V and 2V block in random order
-const parts = sampledVignettes.map((vignette, pi) => ({
-  vignette,
-  variant: sampledVariants[pi],
-  introduction: vignettes.find((r) => r.vignette === vignette).introduction,
-  images: vignetteImages(vignette),
-  comprehension: comprehension.find((r) => r.vignette === vignette),
-  blocks: _.shuffle(['1V', '2V']).map((type) => makeBlock(vignette, type, sampledVariants[pi]))
+// One block per condition, in presentation order; block.index = position
+// (indexes the rating state)
+const blocks = sampledConditions.map((c, i) => ({
+  ...makeBlock(sampledVignettes[i], c.type, c.variant),
+  index: i
 }));
 
-// All blocks in presentation order; block.index = global position (indexes the rating state)
-const blocks = parts.flatMap((part) => part.blocks);
-blocks.forEach((bl, i) => (bl.index = i));
-
 const trial = {
-  parts,
   blocks,
-  // e.g. "Drol_A-Bricofly_B": vignettes in presentation order with their variant
-  group: parts.map((part) => `${part.vignette}_${part.variant}`).join('-'),
-  // e.g. "2V-1V-1V-2V": types in presentation order
-  order: blocks.map((bl) => bl.type).join('-')
+  // e.g. "Drol_2V-A|Bricofly_1V-B|Filigan_1V-A|Chapagite_2V-B": presentation order
+  group: blocks.map((bl) => `${bl.vignette}_${bl.type}-${bl.variant}`).join('|'),
+  // e.g. "2V-A|1V-B|1V-A|2V-B": conditions in presentation order
+  order: blocks.map((bl) => `${bl.type}-${bl.variant}`).join('|')
 };
 
 export default {
@@ -260,15 +295,14 @@ export default {
       statementTime: trial.blocks.map(() => ({})),
       statementStart: null,
       readingTime: trial.blocks.map(() => null),
-      // one comprehension response per part
-      compResponse: trial.parts.map(() => null)
+      // one comprehension response per block
+      compResponse: trial.blocks.map(() => null)
     };
   },
   created() {
     // Condition info is attached to every row of the results.
     this.$magpie.addExpData({
-      vignette_1: trial.parts[0].vignette,
-      vignette_2: trial.parts[1].vignette,
+      ...Object.fromEntries(blocks.map((bl, i) => [`vignette_${i + 1}`, bl.vignette])),
       group: trial.group,
       order: trial.order
     });
@@ -315,10 +349,8 @@ export default {
           probabilities: block.probabilities,
           position: i + 1,
           statement_id: s.id,
-          item: s.item,
           polarity: s.polarity,
           cells: s.cells,
-          form: s.form,
           statement: s.statement,
           // RatingInput returns 1..7; recode to the original -3..3 scale
           rating_raw: this.ratings[b][s.id],
@@ -329,13 +361,17 @@ export default {
       });
       this.$magpie.nextScreen();
     },
-    saveComprehension(pi) {
-      const part = this.trial.parts[pi];
+    saveComprehension(b) {
+      const block = this.trial.blocks[b];
       this.$magpie.addTrialData({
         phase: 'comprehension',
-        vignette: part.vignette,
-        response: this.compResponse[pi],
-        correct: this.compResponse[pi] === part.comprehension.correct
+        block: b + 1,
+        vignette: block.vignette,
+        type: block.type,
+        variant: block.variant,
+        options: block.comprehensionOptions.join('|'),
+        response: this.compResponse[b],
+        correct: this.compResponse[b] === block.comprehension.correct
       });
       this.$magpie.nextScreen();
     }
@@ -371,13 +407,41 @@ export default {
   text-align: left;
 }
 
-.section-divider {
-  width: 400px;
-  height: 4px;
-  margin: 28px auto;
-  border: none;
+/* report shown as a document page: border, paper background, soft shadow.
+   Negative side margins = padding, so the content keeps the full 700px width
+   (label + 20 icons must still fit). */
+.report {
+  margin: 0 -32px;
+  padding: 20px 32px 12px;
+  background: #fff;
+  border: 1px solid #ccc;
   border-radius: 2px;
-  background-color: #555;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+
+.report-points {
+  margin: 12px 0 0;
+  padding-left: 1.2em;
+}
+
+.report-points li {
+  margin: 6px 0;
+}
+
+/* small section heading that introduces the findings table */
+.report-subtitle {
+  margin: 20px 0 0;
+  padding-bottom: 6px;
+  font-size: 1em;
+  text-align: left;
+  border-bottom: 1px solid #ddd;
+}
+
+.report-title {
+  text-align: left;
+  margin-top: 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #ddd;
 }
 
 .hint {
@@ -399,44 +463,60 @@ export default {
   width: auto;
 }
 
-/* findings table: manipulation | row of icons | percentage + outcome; icon size via --icon-size */
+/* findings: one block per intervention with three lines:
+   manipulation + "NN% outcome" | icons with the effect | icons without it.
+   Icons are left-aligned at a fixed size, so line length is proportional to the count.
+   --icon-size + --label-width: label + 20 icons must fit the 700px text block. */
 .findings {
-  --icon-size: 42px;
-  border-collapse: collapse;
+  --icon-size: 28px;
+  --label-width: 100px;
   margin: 12px 0;
-  width: 100%;
-  table-layout: fixed;
 }
 
-.findings td {
-  padding: 8px 10px;
+.finding {
+  padding: 10px 0;
   border-bottom: 1px solid #ddd;
-  vertical-align: middle;
 }
 
-.findings tr:last-child td {
+.finding:last-child {
   border-bottom: none;
 }
 
-.findings .manipulation {
-  width: 35%;
+.finding-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 24px;
+  margin-bottom: 6px;
 }
 
-/* "30% develop blue wings": small, secondary to the icons */
-.findings .pct {
-  width: 22%;
+.finding-head .pct {
+  white-space: nowrap;
+}
+
+/* min-height keeps an empty line (0 or 100%) from collapsing */
+.icon-line {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  min-height: var(--icon-size);
+}
+
+/* grey tag in front of each icon line, fixed width so icons line up */
+.icon-label {
+  flex: 0 0 var(--label-width);
+  box-sizing: border-box;
+  margin-right: 8px;
+  padding: 2px 6px;
+  background: #eee;
   color: #666;
-  font-size: 0.9em;
+  border-radius: 3px;
+  font-size: 12px;
+  text-align: center;
+  white-space: nowrap;
 }
 
-/* line-height 0: no gaps between wrapped icon lines */
-.findings .icons {
-  line-height: 0;
-}
-
-.findings .icons img {
-  display: inline-block;
-  vertical-align: middle;
+.icon-line img {
   width: var(--icon-size);
   height: var(--icon-size);
   object-fit: contain;
