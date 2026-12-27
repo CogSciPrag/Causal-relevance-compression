@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ccc-exp01-pilot01 – all phrasings</title>
+<!--
+  Proofreading page: lists every text that the experiment can show, per vignette,
+  assembled from the same CSV files as src/App.vue (src/trials/*.csv).
+  Not part of the experiment build. It fetches the CSVs, so open it through a
+  local server from this folder, e.g.
+    python3 -m http.server 8000
+  and then http://localhost:8000/preview.html
+  Sentence templates below mirror the ones in src/App.vue: keep them in step.
+-->
+<style>
+  :root {
+    --manip-1: #4477AA;
+    --manip-2: #CCBB44;
+    --manip-3: #228833;
+    --manip-4: #EE6677;
+  }
+  body {
+    font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+    line-height: 1.5;
+    color: #222;
+    background: #f6f6f4;
+    margin: 0;
+    padding: 24px;
+  }
+  header, section.vignette { max-width: 1400px; margin: 0 auto; }
+  h1 { margin: 0 0 4px; }
+  .sub { color: #666; margin: 0 0 16px; }
+  nav a { margin-right: 16px; }
+  section.vignette { margin-top: 32px; }
+  section.vignette > h2 { border-bottom: 2px solid #ccc; padding-bottom: 4px; }
+  .types { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
+  .card { background: #fff; border: 1px solid #ddd; border-radius: 4px; padding: 16px 20px; }
+  .card > h3 { margin-top: 0; }
+  h4 { margin: 18px 0 4px; font-size: 0.8em; text-transform: uppercase; letter-spacing: 0.05em; color: #888; }
+  p { margin: 4px 0; }
+  table { border-collapse: collapse; width: 100%; margin: 4px 0; font-size: 0.95em; }
+  td, th { border-bottom: 1px solid #eee; padding: 3px 6px; text-align: left; vertical-align: top; }
+  th { color: #888; font-weight: normal; }
+  td.num { text-align: right; white-space: nowrap; }
+  .tag { font-size: 0.8em; color: #888; white-space: nowrap; }
+  .variants { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .imgs img { height: 70px; margin-right: 12px; }
+  .manip { font-weight: bold; }
+  .manip-1 { color: var(--manip-1); }
+  .manip-2 { color: var(--manip-2); }
+  .manip-3 { color: var(--manip-3); }
+  .manip-4 { color: var(--manip-4); }
+  .error { color: #c00; font-family: monospace; white-space: pre-wrap; }
+  @media (max-width: 1000px) { .types, .variants { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>All phrasings by vignette</h1>
+  <p class="sub">Loaded from src/trials/*.csv. Each participant sees every vignette once, in one of the four versions 1V-A, 1V-B, 2V-A or 2V-B.</p>
+  <nav id="nav"></nav>
+</header>
+<main id="out"></main>
+
+<script>
+const ICONS_PER_ROW = 20; // as in src/App.vue
+
+// RFC 4180 CSV: quoted fields may hold commas, newlines and "" for a quote
+function parseCSV(text) {
+  const rows = [];
+  let row = [], field = '', i = 0, quoted = false;
+  while (i < text.length) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') { field += '"'; i += 2; continue; }
+      if (c === '"') { quoted = false; i++; continue; }
+      field += c; i++; continue;
+    }
+    if (c === '"') { quoted = true; i++; continue; }
+    if (c === ',') { row.push(field); field = ''; i++; continue; }
+    if (c === '\r') { i++; continue; }
+    if (c === '\n') { row.push(field); rows.push(row); row = []; field = ''; i++; continue; }
+    field += c; i++;
+  }
+  if (field !== '' || row.length) { row.push(field); rows.push(row); }
+  const [head, ...body] = rows.filter((r) => r.some((f) => f !== ''));
+  return body.map((r) => Object.fromEntries(head.map((h, k) => [h, r[k] ?? ''])));
+}
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// same rules as highlight() in src/App.vue
+function hl(text, levels) {
+  const escaped = esc(text);
+  const colourOf = {};
+  levels.forEach((terms, k) => terms.forEach((t) => (colourOf[t.toLowerCase()] = k + 1)));
+  const terms = Object.keys(colourOf);
+  const pattern = terms.sort((a, b) => b.length - a.length).map(escRe).join('|');
+  const coloured = !terms.length ? escaped : escaped.replace(
+    new RegExp(`(^|\\W)(${pattern})(?!\\w)`, 'gi'),
+    (m, pre, t) => `${pre}<span class="manip manip-${colourOf[t.toLowerCase()]}">${t}</span>`
+  );
+  return coloured.replace(/&lt;(\/?)(b|i|strong|em)&gt;/gi, '<$1$2>');
+}
+
+const pluralize = (n) => (/(s|x|z|ch|sh)$/.test(n) ? n + 'es' : n + 's');
+
+function renderType(vig, comp, probs, stmts, levels) {
+  const h = (t) => hl(t, levels);
+  const plural = pluralize(comp.subject);
+  const conds = vig.type === '2V' ? 'combinations of conditions' : 'conditions';
+
+  const variants = ['A', 'B'].map((variant) => {
+    const p = probs.find((r) => r.type === vig.type && r.variant === variant);
+    if (!p) return `<div><p class="error">No probabilities.csv row for ${vig.type}-${variant}</p></div>`;
+    const pcts = [p.p1, p.p2, p.p3, p.p4].map(Number);
+    const avg = Math.round((pcts.reduce((a, x) => a + x, 0) / 4) * 10) / 10;
+    const st = stmts.filter((r) => r.type === vig.type && r.variant === variant);
+    return `<div>
+      <h4>Report, variant ${variant}</h4>
+      <p>• A total of ${4 * ICONS_PER_ROW} ${esc(vig.vignette)} ${esc(plural)} were tested, ${ICONS_PER_ROW} under each of the four ${conds}.</p>
+      <p>• Across all conditions, <strong>${avg}%</strong> of the ${esc(vig.vignette)} ${esc(plural)} ${esc(vig.outcome)}.</p>
+      <table>${pcts.map((x, k) => `<tr><td>${h(vig['manipulation_' + (k + 1)])}</td>
+        <td class="num"><strong>${x}%</strong> ${esc(vig.outcome)}</td></tr>`).join('')}</table>
+      <h4>Statements, variant ${variant} (${st.length}, shown in random order)</h4>
+      <table>${st.map((s) => `<tr><td>${h(s.statement)}</td>
+        <td class="tag">${esc(s.polarity)} ${esc(s.cells)}</td></tr>`).join('') ||
+        '<tr><td class="error">none</td></tr>'}</table>
+    </div>`;
+  }).join('');
+
+  return `<div class="card">
+    <h3>${esc(vig.vignette)} ${esc(vig.type)}</h3>
+    <h4>Introduction screen</h4>
+    <p>First, a group of scientists / Next, the scientists conducted experiments with ${h(vig.introduction)}, as shown in the illustration on the right.</p>
+    <h4>Report screen: text above the report</h4>
+    <p>The scientists conducted controlled experiments that involved ${h(vig.description)} ${h(vig.nature)} The results they published are as follows:</p>
+    <h4>Icon labels</h4>
+    <p>${esc(vig.label_present)} / ${esc(vig.label_absent)}</p>
+    <div class="variants">${variants}</div>
+  </div>`;
+}
+
+async function main() {
+  const load = async (f) => {
+    const r = await fetch(`src/trials/${f}.csv`, { cache: 'no-store' });
+    if (!r.ok) throw new Error(`Could not load src/trials/${f}.csv (${r.status})`);
+    return parseCSV(await r.text());
+  };
+  const [vignettes, statements, probabilities, comprehension] =
+    await Promise.all(['vignettes', 'statements', 'probabilities', 'comprehension'].map(load));
+
+  const names = [...new Set(vignettes.map((r) => r.vignette))];
+  document.getElementById('nav').innerHTML =
+    names.map((n) => `<a href="#${esc(n)}">${esc(n)}</a>`).join('');
+
+  document.getElementById('out').innerHTML = names.map((name) => {
+    const comp = comprehension.find((r) => r.vignette === name) || {};
+    const lower = name.toLowerCase();
+    const types = ['1V', '2V'].map((type) => {
+      const vig = vignettes.find((r) => r.vignette === name && r.type === type);
+      if (!vig) return `<div class="card"><p class="error">No vignettes.csv row for ${esc(name)} ${type}</p></div>`;
+      const levels = (vig.highlight || '').split('|').filter(Boolean).map((l) => l.split(';'));
+      const stmts = statements.filter((r) => r.vignette === name);
+      return renderType(vig, comp, probabilities, stmts, levels);
+    }).join('');
+    const opts = [1, 2, 3, 4].map((k) => comp['option_' + k]);
+    return `<section class="vignette" id="${esc(name)}">
+      <h2>${esc(name)}</h2>
+      <div class="imgs">
+        <img src="public/img/${lower}_0.png"><img src="public/img/${lower}_1.png">
+        <img src="public/img/mini_${lower}_0.png"><img src="public/img/mini_${lower}_1.png">
+      </div>
+      <h4>Name check (after the report)</h4>
+      <p>What is the name of the ${esc(comp.subject)} studied in the report you were asked to summarize on the previous pages?</p>
+      <p>Options (shuffled): ${opts.map((o) => (o === comp.correct ? `<strong>${esc(o)}</strong>` : esc(o))).join(' · ')}</p>
+      <div class="types">${types}</div>
+    </section>`;
+  }).join('');
+}
+
+main().catch((e) => {
+  document.getElementById('out').innerHTML = `<p class="error">${esc(e.message)}\n\n` +
+    `Open this page through a local server from the experiment folder:\n` +
+    `  python3 -m http.server 8000\n  http://localhost:8000/preview.html</p>`;
+});
+</script>
+</body>
+</html>
