@@ -27,14 +27,14 @@ SIZES = (3, 4, 5)
 POOL_MAX = 8
 
 
-def utilities(p, case, prior="flat"):
+def utilities(p, case, prior="flat", **kw):
     """{measure: [[u per statement] per config]} plus raw (cost-free) information."""
     U = {"pMI": [], "power": []}
     for c, pc in CONFIGS:
-        U["pMI"].append(u_communicause_pmi(p, c, case, prior=prior, prevent_cost=pc))
-        U["power"].append(u_communicause_power(p, c, case, prevent_cost=pc))
-    raw = {"pMI": u_communicause_pmi(p, 0, case, prior=prior),
-           "power": u_communicause_power(p, 0, case)}
+        U["pMI"].append(u_communicause_pmi(p, c, case, prior=prior, prevent_cost=pc, **kw))
+        U["power"].append(u_communicause_power(p, c, case, prevent_cost=pc, **kw))
+    raw = {"pMI": u_communicause_pmi(p, 0, case, prior=prior, **kw),
+           "power": u_communicause_power(p, 0, case, **kw)}
     return U, raw
 
 
@@ -95,19 +95,23 @@ def search(case):
     return hits
 
 
+def best_name(label, case):
+    return sentence(label, case) if label else "not robust"
+
+
 def describe(r, cost=0.1, prevent_cost=0.1):
     """Print an option set with all four accounts' utilities at one cost setting."""
     case, p = r["case"], r["p"]
-    labels = [s.label for s in statements(case)]
+    labels = [s.label for s in statements(case, diagonals=True)]
     idx = [labels.index(l) for l in r["options"]]
-    kw = dict(prevent_cost=prevent_cost)
+    kw = dict(prevent_cost=prevent_cost, diagonals=True)
     us = {"pMI": u_communicause_pmi(p, cost, case, **kw),
           "power": u_communicause_power(p, cost, case, **kw),
           "pMI-lumped": u_communicause_pmi(p, cost, case, prior="lumped", **kw),
           "K&L": u_cognicompress(p, cost, case, **kw),
           "cMI": u_communicause_cmi(p, cost, case, **kw)}
     print(f"{case} p={p}  discordant pairs {r['D']} ({r['frac']:.0%})   "
-          f"pMI-best: {sentence(r['pMI_best'], case)} | power-best: {sentence(r['power_best'], case)}")
+          f"pMI-best: {best_name(r['pMI_best'], case)} | power-best: {best_name(r['power_best'], case)}")
     print(f"   {'option':<28}" + "".join(f"{n:>11}" for n in us))
     for i in idx:
         print(f"   {sentence(labels[i], case):<28}" + "".join(f"{us[n][i]:>11.3f}" for n in us))
@@ -115,9 +119,9 @@ def describe(r, cost=0.1, prevent_cost=0.1):
 
 def check_set(p, case, options, prior="flat"):
     """Evaluate a given option set: robust pMI-best / power-best (None if not robust), D."""
-    labels = [s.label for s in statements(case)]
+    labels = [s.label for s in statements(case, diagonals=True)]
     idx = [labels.index(o) for o in options]
-    U, _ = utilities(p, case, prior)
+    U, _ = utilities(p, case, prior, diagonals=True)
     tops = {}
     for m in ("pMI", "power"):
         t = [a for a in idx if all(order(U, m, a, b) == 1 for b in idx if b != a)]
@@ -140,7 +144,7 @@ PROPOSED = [
     ("1V-A", "1V", (0.4, 0.1, 0.1, 0.05), ["x1", "~x4", "x1|x2", "x1|x3"]),
     ("1V-B", "1V", (0.3, 0.2, 0.05, 0.05), ["x1|x2", "~x3|x4", "x1|x2|x3", "~x2|x3|x4"]),
     ("2V-A", "2V", (0.6, 0.3, 0.2, 0.05), ["x11|x21", "~x12&x22", "x11&x21", "~x12|x22"]),
-    ("2V-B", "2V", (0.7, 0.1, 0.05, 0.7), ["x11|x22", "~x12&x21", "x12|x21", "x11&x21", "x12&x22"]),
+    ("2V-B", "2V", (0.7, 0.1, 0.05, 0.7), ["x11|x22", "~x12&x21", "x12|x21", "x11&x21", "x11&x21|x12&x22"]),
 ]
 
 

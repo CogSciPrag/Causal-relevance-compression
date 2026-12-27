@@ -59,6 +59,8 @@
   body.show-pred .controls { display: flex; }
   .controls label { display: flex; align-items: center; gap: 8px; }
   .controls input[type=range] { width: 130px; accent-color: var(--accent); }
+  .controls select { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 2px 6px; }
+  .controls input:disabled { opacity: .35; }
   .controls output { font-variant-numeric: tabular-nums; color: var(--ink); min-width: 2.6em; }
   .legend { display: flex; gap: 14px; margin-left: auto; }
   .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
@@ -108,6 +110,10 @@
   .pb-f { display: block; height: 100%; border-radius: 4px; transition: width .25s ease; }
   .pb.pmi .pb-f { background: var(--pmi); }
   .pb.pow .pb-f { background: var(--pow); }
+  /* scores can be negative: zero sits in the middle of the track */
+  body.mode-semantics .pb-t { position: relative; }
+  body.mode-semantics .pb-t::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--muted); }
+  body.mode-semantics .pb-f { position: absolute; top: 0; border-radius: 0; }
   .pb-v { text-align: right; font-variant-numeric: tabular-nums; }
   .pb.best .pb-l, .pb.best .pb-v { font-weight: 700; color: var(--ink); }
   .pred { display: none; margin-top: 6px; font-size: 12.5px; color: var(--muted); gap: 8px; flex-wrap: wrap; }
@@ -162,8 +168,14 @@
     </div>
   </header>
   <div class="controls" id="controls">
+    <label>predictions
+      <select id="mode"><option value="semantics">semantics (degree of truth)</option><option value="literal">literal speaker (S₀)</option><option value="pragmatic">pragmatic speaker (S₁)</option></select>
+    </label>
+    <label>alternatives
+      <select id="alts"><option value="verb">same verb</option><option value="all">both verbs</option></select>
+    </label>
     <label>cost per extra atom <input type="range" id="cAtom" min="0" max="0.3" step="0.01" value="0.1"><output id="cAtomOut">0.10</output></label>
-    <label>softmax λ <input type="range" id="lambda" min="0.5" max="20" step="0.5" value="5"><output id="lambdaOut">5.0</output></label>
+    <label>softmax λ <input type="range" id="lambda" min="0.5" max="50" step="0.5" value="5"><output id="lambdaOut">5.0</output></label>
     <div class="legend"><span class="l-pmi">pMI</span><span class="l-pow">causal power</span></div>
   </div>
   <main id="slides"></main>
@@ -175,12 +187,26 @@
 </div>
 
 <script>
+/* ------------------------------------------------------------------ settings
+   Both can also be switched in the controls bar.
+   PRED_MODE, what the prediction bars show:
+     "semantics"  degree of truth / adequacy of the sentence for the table (its score)
+     "literal"    literal speaker S0: softmax of the score over the alternatives
+     "pragmatic"  pragmatic speaker S1: softmax over the alternatives of how close
+                  the sentence brings a literal listener to the true table
+   ALT_SET, the alternatives of a speaker:
+     "verb"       all sentences with the same verb
+     "all"        all causes and all prevents sentences                            */
+const PRED_MODE = "literal";
+const ALT_SET = "all";
+
 /* ------------------------------------------------------------------ items
    p = P(blue wings | condition). 1V conditions: rice, wheat, oats, barley.
    2V conditions: warm&humid, warm&dry, cold&humid, cold&dry.
    An option is [form, words, polarity]:
      1V: form "or" (one, two or three foods)
-     2V: form "atom" (one word), "and" (conjunction), "or" (disjunction)
+     2V: form "atom" (one word), "and" (conjunction), "or" (disjunction),
+              "orand" (disjunction of two conjunctions: words 1+2 or words 3+4)
    Source: explorations/item-search/proposed-items-pMI-vs-power.md            */
 const ITEMS = [
   { id: "1V-A", kind: "1V", p: [0.4, 0.1, 0.1, 0.05],
@@ -198,8 +224,8 @@ const ITEMS = [
   { id: "2V-B", kind: "2V", p: [0.7, 0.1, 0.05, 0.7],
     options: [["or", ["warm", "dry"], "cause"], ["and", ["cold", "humid"], "prevent"],
               ["or", ["cold", "humid"], "cause"], ["and", ["warm", "humid"], "cause"],
-              ["and", ["cold", "dry"], "cause"]],
-    note: "Diagonal pattern. pMI favours a disjunction with <i>causes</i>, power the conjunction with <i>prevents</i>; the two last conjunctions are a matched pair. Mirror item: p = (.3, .9, .95, .3)." },
+              ["orand", ["warm", "humid", "cold", "dry"], "cause"]],
+    note: "Diagonal pattern. pMI favours a disjunction with <i>causes</i>, power the conjunction with <i>prevents</i>; the last sentence names exactly the two high cells; how it compares with the others depends on the cost per extra atom. Mirror item: p = (.3, .9, .95, .3)." },
 ];
 /* Qualitative contrasts: [left option, [right options]] (indices into options).
    pMI predicts rating(left) > rating(right) for every right option;
@@ -208,7 +234,7 @@ const CONTRASTS = {
   "1V-A": [[0, [1]]],
   "1V-B": [[0, [1]], [2, [3]]],
   "2V-A": [[0, [1]]],
-  "2V-B": [[0, [1]], [2, [3, 4]]],
+  "2V-B": [[0, [1]], [2, [3]]],
 };
 const FOODS = ["rice", "wheat", "oats", "barley"];
 const CELLS = [["warm", "humid"], ["warm", "dry"], ["cold", "humid"], ["cold", "dry"]];
@@ -224,6 +250,8 @@ function listOr(ws) {
 function sentence(item, [form, words, pol]) {
   const verb = pol === "cause" ? "causes them to develop blue wings." : "prevents them from developing blue wings.";
   if (item.kind === "1V") return `Feeding Bricofly larvae with ${listOr(words.map(w))} ${verb}`;
+  if (form === "orand")
+    return `Raising Bricofly larvae in a ${w(words[0])}, ${w(words[1])} or in a ${w(words[2])}, ${w(words[3])} tank ${verb}`;
   const tank = form === "and" ? `a ${w(words[0])}, ${w(words[1])} tank`
              : form === "or" ? `a ${w(words[0])} or a ${w(words[1])} tank`
              : `a ${w(words[0])} tank`;
@@ -235,26 +263,39 @@ function sentence(item, [form, words, pol]) {
    pS, pN = mean P(Y=1) over S and over its complement; flat prior Q(S) = 1/2.
      cause:   pMI = log2 pS / P(Y=1)            power = (pS - pN) / (1 - pN)
      prevent: pMI = log2 (1-pS) / P(Y=0)        power = (pN - pS) / pN
-   score S_s = information - cost * (atoms - 1)
-   prediction P(s) = exp(lambda S_s) / sum_{a in Alt(s)} exp(lambda S_a), where
-   Alt(s) = all sentences of the full description set (paper, "Experimental task")
-   with the same verb as s: 14 per verb for 1V items, 12 per verb for 2V items.
-   A cost for "prevent" would be the same for all members of Alt(s) and cancels.  */
+   score S_s = information - cost * (atoms - 1)     (how adequate s is)
+   "semantics": prediction = S_s
+   "literal":   prediction = literal speaker S0, P(s) = exp(lambda S_s) / sum_{a in Alt(s)} exp(lambda S_a), where
+   Alt(s) = the sentences of the full description set (paper, "Experimental task"),
+   14 per verb for 1V and 2V items (2V: including the two diagonal
+   sentences "a, b or c, d", which the paper's set does not have); see ALT_SET.
+
+   "pragmatic": worlds are all tables t on the grid {.025, .075, ..., .975}^4.
+     semantic value       [[s]](t) = max(0, information of s in t), in [0, 1]
+     literal listener     L0(t | s) proportional to [[s]](t)        (flat prior)
+     utility              U(s; p) = - sum_t L0(t | s) KL(p || t) - cost * (atoms - 1)
+     pragmatic speaker    S1(s | p) = exp(lambda U(s; p)) / sum_{a in Alt(s)} exp(lambda U(a; p))
+   KL(p || t) is between the joint distributions of (condition, Y) with a flat prior
+   on conditions, i.e. the mean over the four cells of the Bernoulli KL (in bits).
+   Being a sum over cells, its expectation only needs the four marginals of L0.   */
+const INFO = {
+  pmi: (pS, pN, prev) => prev ? Math.log2((1 - pS) / (1 - (pS + pN) / 2)) : Math.log2(pS / ((pS + pN) / 2)),
+  pow: (pS, pN, prev) => prev ? (pN - pS) / pN : (pS - pN) / (1 - pN),
+};
 function cellsOf(item, [form, words]) {
   if (item.kind === "1V") return words.map(x => FOODS.indexOf(x));
   const has = (c, x) => CELLS[c].includes(x);
+  if (form === "orand") return [0, 1, 2, 3].filter(c => [words.slice(0, 2), words.slice(2)].some(pair => pair.every(x => has(c, x))));
   return [0, 1, 2, 3].filter(c => form === "and" ? words.every(x => has(c, x)) : words.some(x => has(c, x)));
 }
-const atoms = (item, [form, words]) => words.length;   // 1V: number of foods; 2V: 1 or 2
+const atoms = (item, [form, words]) => words.length;   // 1V: number of foods; 2V: number of words (1, 2 or 4)
 const mean = xs => xs.reduce((a, b) => a + b, 0) / xs.length;
 function scores(item, opt, cAtom) {
   const S = cellsOf(item, opt);
   const pS = mean(S.map(i => item.p[i]));
   const pN = mean([0, 1, 2, 3].filter(i => !S.includes(i)).map(i => item.p[i]));
   const prev = opt[2] === "prevent";
-  const py1 = (pS + pN) / 2;
-  const pmi = prev ? Math.log2((1 - pS) / (1 - py1)) : Math.log2(pS / py1);
-  const pow = prev ? (pN - pS) / pN : (pS - pN) / (1 - pN);
+  const pmi = INFO.pmi(pS, pN, prev), pow = INFO.pow(pS, pN, prev);
   const cost = cAtom * (atoms(item, opt) - 1);
   const ok = x => Number.isFinite(x) ? x : -Infinity;
   return { pmi: ok(pmi) - cost, pow: ok(pow) - cost };
@@ -269,14 +310,65 @@ function allSentences(item, pol) {
   const atomsList = ["warm", "cold", "humid", "dry"].map(x => ["atom", [x], pol]);
   const conj = CELLS.map(ws => ["and", ws, pol]);
   const disj = CELLS.map(ws => ["or", ws, pol]);
-  return [...atomsList, ...conj, ...disj];
+  const diag = [["warm", "humid", "cold", "dry"], ["warm", "dry", "cold", "humid"]].map(ws => ["orand", ws, pol]);
+  return [...atomsList, ...conj, ...disj, ...diag];
 }
-function softmaxProb(item, opt, cAtom, lambda, m) {
-  const alts = allSentences(item, opt[2]).map(a => scores(item, a, cAtom)[m]);
-  const s = scores(item, opt, cAtom)[m];
-  const mx = Math.max(...alts, s);
-  const z = alts.reduce((acc, a) => acc + Math.exp(lambda * (a - mx)), 0);
-  return Math.exp(lambda * (s - mx)) / z;
+const GRID = Array.from({ length: 20 }, (_, i) => 0.025 + 0.05 * i);
+const listenerCache = new Map();
+/* ways[k][r] = number of ways in which k grid indices add up to r. */
+const ways = [[1]];
+for (let k = 1; k <= 3; k++) {
+  const prev = ways[k - 1], next = new Array(prev.length + GRID.length - 1).fill(0);
+  prev.forEach((n, r) => GRID.forEach((_, g) => next[r + g] += n));
+  ways.push(next);
+}
+const meanOfSum = (r, k) => GRID[0] + (GRID[1] - GRID[0]) * r / k;
+/* Marginals of L0(t | sentence): marg[cell][grid index].
+   [[s]](t) only depends on the mean over S and the mean over its complement, so the
+   20^4 tables need not be visited one by one: all cells inside S have the same
+   marginal, and so do all cells outside it (exact, no approximation). */
+function literalListener(S, prev, m) {
+  const key = `${m} ${prev} ${[...S].sort().join("")}`;
+  if (listenerCache.has(key)) return listenerCache.get(key);
+  const nS = S.length, nN = 4 - nS, info = INFO[m];
+  const marginal = inside => {
+    const restS = ways[inside ? nS - 1 : nS], restN = ways[inside ? nN : nN - 1];
+    const row = GRID.map((_, g) => {
+      let acc = 0;
+      restS.forEach((a, rS) => restN.forEach((b, rN) => {
+        const pS = meanOfSum(rS + (inside ? g : 0), nS), pN = meanOfSum(rN + (inside ? 0 : g), nN);
+        acc += a * b * Math.max(0, info(pS, pN, prev));
+      }));
+      return acc;
+    });
+    const total = row.reduce((a, b) => a + b, 0);
+    return row.map(x => x / total);
+  };
+  const mIn = marginal(true), mOut = marginal(false);
+  const marg = [0, 1, 2, 3].map(c => S.includes(c) ? mIn : mOut);
+  listenerCache.set(key, marg);
+  return marg;
+}
+const klBern = (p, q) => (p > 0 ? p * Math.log2(p / q) : 0) + (p < 1 ? (1 - p) * Math.log2((1 - p) / (1 - q)) : 0);
+function utility(item, opt, cAtom, m) {
+  const marg = literalListener(cellsOf(item, opt), opt[2] === "prevent", m);
+  const expKL = mean(item.p.map((p, c) => marg[c].reduce((acc, w, g) => acc + w * klBern(p, GRID[g]), 0)));
+  return -expKL - cAtom * (atoms(item, opt) - 1);
+}
+/* The value a speaker soft-maximizes: the score (S0) or the utility (S1). */
+function speakerValue(item, opt, cAtom, m, mode) {
+  return mode === "pragmatic" ? utility(item, opt, cAtom, m) : scores(item, opt, cAtom)[m];
+}
+function speakerProbs(item, cAtom, lambda, m, mode, altSet) {
+  const value = o => speakerValue(item, o, cAtom, m, mode);
+  return item.options.map(opt => {
+    const pols = altSet === "all" ? ["cause", "prevent"] : [opt[2]];
+    const alts = pols.flatMap(pol => allSentences(item, pol)).map(value);
+    const s = value(opt);
+    const mx = Math.max(...alts, s);
+    const z = alts.reduce((acc, a) => acc + Math.exp(lambda * (a - mx)), 0);
+    return Math.exp(lambda * (s - mx)) / z;
+  });
 }
 
 /* ------------------------------------------------------------------ slides */
@@ -323,9 +415,19 @@ function slideHTML(item, k) {
     <div class="scale-head"><div></div><div><span>1 = completely unacceptable</span><span>7 = completely acceptable</span></div></div>
     ${opts}
     <div class="qual"><h3>Qualitative predictions: does your rating side with pMI or with causal power?</h3><div class="qrows"></div><div class="tally"></div></div>
-    <div class="note">${item.note}<br><span style="color:var(--muted)">Score = pMI or causal power minus cost per extra atom. Bars show the prediction: the softmax of the score relative to its alternatives, i.e. all sentences of the full description set with the same verb (all <i>causes</i> sentences, or all <i>prevents</i> sentences; 14 each for one-variable, 12 each for two-variable items). Outlined = the account's highest prediction among the shown sentences.</span></div>
+    <div class="note">${item.note}<br><span style="color:var(--muted)">Score = pMI or causal power minus cost per extra atom. <span class="mode-note"></span> Outlined = the account's highest prediction among the shown sentences.</span></div>
   </section>`;
 }
+
+const ALT_NOTES = {
+  verb: "all sentences of the full description set with the same verb (all <i>causes</i> sentences, or all <i>prevents</i> sentences; 14 each for one-variable and two-variable items)",
+  all: "all sentences of the full description set, with either verb (28 for each item)",
+};
+const MODE_NOTES = {
+  semantics: () => "Bars show the semantic value: the score of each sentence, without comparison to alternatives. The middle of the bar is 0; bars end at −1 and +1 (the number is not clipped).",
+  literal: a => `Bars show a literal speaker (S₀): the softmax of the score over ${ALT_NOTES[a]}.`,
+  pragmatic: a => `Bars show a pragmatic speaker (S₁): the softmax of the utility over ${ALT_NOTES[a]}. Utility = minus the expected KL divergence (bits) between the true table and the tables a literal listener holds possible after the sentence, minus cost per extra atom. The listener starts from a flat prior over all tables in 5% steps.`,
+};
 
 const root = document.getElementById("slides");
 root.innerHTML = ITEMS.map(slideHTML).join("");
@@ -334,21 +436,32 @@ const slides = [...root.querySelectorAll(".slide")];
 function updatePredictions() {
   const cAtom = +document.getElementById("cAtom").value;
   const lambda = +document.getElementById("lambda").value;
+  const mode = document.getElementById("mode").value;
+  const altSet = document.getElementById("alts").value;
+  const raw = mode === "semantics";
+  document.body.classList.toggle("mode-semantics", raw);
+  document.getElementById("alts").disabled = raw;
+  document.getElementById("lambda").disabled = raw;
+  root.querySelectorAll(".mode-note").forEach(el => el.innerHTML = MODE_NOTES[mode](altSet));
   document.getElementById("cAtomOut").textContent = cAtom.toFixed(2);
   document.getElementById("lambdaOut").textContent = lambda.toFixed(1);
   ITEMS.forEach((item, k) => {
     const sc = item.options.map(o => scores(item, o, cAtom));
-    const pr = { pmi: item.options.map(o => softmaxProb(item, o, cAtom, lambda, "pmi")),
-                 pow: item.options.map(o => softmaxProb(item, o, cAtom, lambda, "pow")) };
+    const predict = m => raw ? sc.map(x => x[m]) : speakerProbs(item, cAtom, lambda, m, mode, altSet);
+    const pr = { pmi: predict("pmi"), pow: predict("pow") };
     const rows = slides[k].querySelectorAll(".opt");
     rows.forEach((row, j) => {
       for (const m of ["pmi", "pow"]) {
         const best = pr[m][j] >= Math.max(...pr[m]) - 1e-9;
         const chip = row.querySelector(`.chip.${m}`);
-        chip.textContent = `${m === "pmi" ? "pMI" : "power"} score ${sc[j][m].toFixed(2)}`;
+        const value = speakerValue(item, item.options[j], cAtom, m, mode);
+        chip.textContent = `${m === "pmi" ? "pMI" : "power"} ${mode === "pragmatic" ? "utility" : "score"} ${value.toFixed(2)}`;
         chip.classList.toggle("best", best);
         const bar = row.querySelector(`.pb.${m}`);
-        bar.querySelector(".pb-f").style.width = `${pr[m][j] * 100}%`;
+        const v = pr[m][j], half = Math.min(Math.abs(v), 1) * 50;
+        const fill = bar.querySelector(".pb-f");
+        fill.style.left = raw ? `${v < 0 ? 50 - half : 50}%` : "";
+        fill.style.width = `${raw ? half : v * 100}%`;
         bar.querySelector(".pb-v").textContent = pr[m][j].toFixed(2);
         bar.classList.toggle("best", best);
       }
@@ -357,13 +470,17 @@ function updatePredictions() {
 }
 document.getElementById("cAtom").oninput = updatePredictions;
 document.getElementById("lambda").oninput = updatePredictions;
+document.getElementById("mode").value = PRED_MODE;
+document.getElementById("mode").onchange = updatePredictions;
+document.getElementById("alts").value = ALT_SET;
+document.getElementById("alts").onchange = updatePredictions;
 updatePredictions();
 
 /* ------------------------------------------------------------------ qualitative predictions */
 function shortLabel(item, [form, words, pol]) {
   const verb = pol === "cause" ? "causes" : "prevents";
   const ws = words.map(w);
-  const core = form === "and" ? ws.join(", ") : listOr(ws);
+  const core = form === "orand" ? `${ws[0]}, ${ws[1]} or ${ws[2]}, ${ws[3]}` : form === "and" ? ws.join(", ") : listOr(ws);
   return `“${core} ${verb}”`;
 }
 const roman = ["i", "ii", "iii"];
@@ -443,7 +560,7 @@ function setPred(on) {
 }
 toggle.onclick = () => setPred(!document.body.classList.contains("show-pred"));
 document.addEventListener("keydown", e => {
-  if (e.target.tagName === "INPUT") return;
+  if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
   if (e.key === "ArrowRight") go(cur + 1);
   else if (e.key === "ArrowLeft") go(cur - 1);
   else if (e.key === "p" || e.key === "P") setPred(!document.body.classList.contains("show-pred"));

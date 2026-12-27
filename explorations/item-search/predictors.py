@@ -55,7 +55,7 @@ WORDS_2V = {"x11": "warm", "x12": "cold", "x21": "humid", "x22": "dry"}
 WORDS_1V = {"x1": "rice", "x2": "wheat", "x3": "oats", "x4": "barley"}
 
 
-def _cause_statements(case, disjunctions):
+def _cause_statements(case, disjunctions, diagonals):
     if case == "2V":
         out = [
             Statement("x11", frozenset(X1_PARTITION[0]), 1, ("prune", X1_PARTITION), "cause"),
@@ -69,6 +69,10 @@ def _cause_statements(case, disjunctions):
             for i, lab in LABELS_2V.items():
                 a, b = lab.split("&")
                 out.append(Statement(f"{a}|{b}", frozenset(set(range(4)) - {3 - i}), 2, "full", "cause"))
+        if diagonals:
+            # (a & b) | (c & d): the two diagonals of the 2x2 table, four atoms
+            for i, j in ((0, 3), (1, 2)):
+                out.append(Statement(f"{LABELS_2V[i]}|{LABELS_2V[j]}", frozenset([i, j]), 4, "full", "cause"))
         return out
     if case == "1V":
         out = []
@@ -80,10 +84,11 @@ def _cause_statements(case, disjunctions):
     raise ValueError("case must be '2V' or '1V'")
 
 
-def statements(case, disjunctions=True, prevent=True):
+def statements(case, disjunctions=True, prevent=True, diagonals=False):
     """Candidate descriptions for a case ('2V' or '1V'), in fixed order: all 'cause'
-    statements, then (if prevent) the same statements with 'prevent'."""
-    out = _cause_statements(case, disjunctions)
+    statements, then (if prevent) the same statements with 'prevent'. diagonals adds the
+    two 2V statements of the form (a & b) | (c & d)."""
+    out = _cause_statements(case, disjunctions, diagonals)
     if prevent:
         out += [s._replace(label="~" + s.label, polarity="prevent") for s in out]
     return out
@@ -98,8 +103,8 @@ def sentence(label, case):
     verb = "prevents" if label.startswith("~") else "causes"
     words = WORDS_2V if case == "2V" else WORDS_1V
     core = label.lstrip("~")
-    if "&" in core:
-        txt = ", ".join(words[a] for a in core.split("&"))
+    if "&" in core:   # conjunction, or a disjunction of conjunctions
+        txt = " or ".join(", ".join(words[a] for a in c.split("&")) for c in core.split("|"))
     else:
         parts = [words[a] for a in core.split("|")]
         txt = parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " or " + parts[-1]

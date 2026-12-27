@@ -2,7 +2,7 @@
 
 The description set is the one in the paper's "Experimental task" subsection: one-, two- and three-variable
 descriptions for two-variable items, and one-, two- and three-value descriptions for one-variable items.
-Every description also has a *prevent* variant. Search code: `subsets.py`. Tables for the items below:
+Every description also has a *prevent* variant. The one exception to this set is the last option of item 2V-B. Search code: `subsets.py`. Tables for the items below:
 `python3 subsets.py proposed`. The older `proposed-items.md` covers only the cause-only set and is superseded.
 
 ## Criterion
@@ -71,10 +71,24 @@ Mirror (.4, .7, .8, .95): pMI → "warm or humid prevents", power → "cold, dry
 | cold, humid prevents | .19 | **.70** |
 | cold or humid causes | .63 | .33 |
 | warm, humid causes | .41 | .48 |
-| cold, dry causes | .41 | .48 |
+| warm, humid or cold, dry causes | .55 | .38 |
 
-D = 8/10. The two conjunctions are a matched pair (tied).
-Mirror (.3, .9, .95, .3): pMI → "warm or dry prevents", power → "cold, humid causes"; D = 6/10.
+D = 5/10. The last option names exactly the two high cells. It is a disjunction of two conjunctions with four
+atoms, so it pays 3c. This type of description is not in the paper's set. For two-variable items, both diagonal
+descriptions ("warm, humid or cold, dry" and "warm, dry or cold, humid", each with *cause* and *prevent*) are
+added to the speakers' alternatives in the mock-up.
+
+**This item no longer meets the selection criterion.** pMI is highest for "warm or dry causes" and power for
+"cold, humid prevents" at all 12 cost settings, but at c = .02 the lead over the last option is below .1 (pMI at
+every pc, power at pc = .2). The order of the last option relative to others depends on c (at pc = 0 or for two
+*cause* sentences):
+
+- "cold or humid causes" above it: pMI if c > .062, power if c < .125. The two measures are discordant only for
+  .062 < c < .125, so this pair is not used as a qualitative contrast.
+- "warm, humid causes" below it: pMI if c < .17, power if c < .048.
+
+Mirror (.3, .9, .95, .3): pMI → "warm or dry prevents", power → "cold, humid causes"; D = 4/10. Here, too, the
+pMI best is not robust at c = .02.
 
 With the mirrors this makes 8 items, 4–5 options each.
 
