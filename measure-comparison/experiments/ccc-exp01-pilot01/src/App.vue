@@ -39,31 +39,27 @@
         <div class="text-block">
           <p>
             The scientists conducted controlled experiments that involved <span v-html="hl(block.description, block)" />
-            {{ block.nature }} The results they published are as follows:</p>
-          <div class="report">
-          <h2 class="report-title">Report</h2>
-
-          <ul class="report-points">
-            <li>A total of {{ block.rows.length * iconsPerRow }} {{ block.vignette }} {{ block.subjectPlural }} were tested, {{ iconsPerRow }} under each of the four {{ block.type === '2V' ? 'combinations of conditions' : 'conditions' }}.</li>
-            <li>Across all conditions, <strong>{{ block.averagePct }}%</strong> of the {{ block.vignette }} {{ block.subjectPlural }} {{ block.outcome }}.</li>
-          </ul>
-          <h3 class="report-subtitle">Results by condition</h3>
-          <div class="findings">
+            These experimental conditions match exactly those in nature, where {{ block.subjects }} are found equally often under each of the four {{ block.type === '2V' ? 'combinations' : 'conditions' }} and under no others.
+          </p>
+          <p>
+            Across all experimental conditions, the researchers observed that <strong>{{ block.averagePct }}%</strong> of {{ block.subjects }} {{ block.outcomePast }}, which also matches the frequency with which {{ block.subjects }} found in nature {{ block.outcomeNature }}.
+          </p>
+          <div :class="['findings', { 'labels-below': hasNarrow(block.overallSegments) }]">
+            <div class="finding">
+              <div class="finding-head">
+                <span class="overall-label">across all experimental conditions</span>
+              </div>
+              <ResultBar class="bar-overall" :segments="block.overallSegments" />
+            </div>
+          </div>
+          <p class="results-intro">The results from the researchers' careful experiments are shown below:</p>
+          <div :class="['findings', { 'labels-below': block.rows.some((row) => hasNarrow(row.segments)) }]">
             <div v-for="(row, i) in block.rows" :key="i" class="finding">
               <div class="finding-head">
                 <span class="manipulation" v-html="hl(row.manipulation, block)" />
-                <span class="pct"><strong>{{ row.pct }}%</strong> {{ block.outcome }}</span>
               </div>
-              <div class="icon-line">
-                <span class="icon-label">{{ block.labels.present }}</span>
-                <img v-for="k in row.nPresent" :key="'p' + k" :src="block.images.miniPresent">
-              </div>
-              <div class="icon-line">
-                <span class="icon-label">{{ block.labels.absent }}</span>
-                <img v-for="k in iconsPerRow - row.nPresent" :key="'a' + k" :src="block.images.miniAbsent">
-              </div>
+              <ResultBar :segments="row.segments" />
             </div>
-          </div>
           </div>
         </div>
 
@@ -79,23 +75,21 @@
             </p>
 
             <div v-for="s in [block.statements[current[b]]]" :key="s.id" class="item">
-              <p class="hint">Statement {{ current[b] + 1 }} of {{ block.statements.length }}</p>
               <p class="statement" v-html="hl(s.statement, block)" />
               <RatingInput
                 left="very bad"
                 right="very good"
                 :response.sync="ratings[b][s.id]"
               />
+              <p class="hint">Statement {{ current[b] + 1 }} of {{ block.statements.length }}</p>
             </div>
           </div>
 
           <button
-            v-if="currentRated(b)"
+            :disabled="!currentRated(b)"
+            :style="{ visibility: currentRated(b) ? 'visible' : 'hidden' }"
             @click="nextStatement(b)"
           >Next</button>
-          <p v-else class="hint">
-            Please respond to the statement to continue.
-          </p>
         </template>
       </Slide>
     </Screen>
@@ -127,6 +121,7 @@
 
 <script>
 import _ from 'lodash';
+import ResultBar from './ResultBar.vue';
 import vignettes from './trials/vignettes.csv';
 import probabilities from './trials/probabilities.csv';
 import statements from './trials/statements.csv';
@@ -147,8 +142,21 @@ if (sampledVignettes.length !== CONDITIONS.length) {
   throw new Error(`Expected ${CONDITIONS.length} vignettes, found ${sampledVignettes.length}`);
 }
 
-// Number of icons per intervention in the findings (split over the with/without lines)
-const ICONS_PER_ROW = 20;
+// Bar parts below this percentage are too narrow for icon + label side by side:
+// they show only the icon, with the label directly below the bar.
+const MIN_PCT_FOR_LABEL = 25;
+
+// The two parts of a result bar (effect present | absent), widths in %. The label of
+// "present" includes its percentage, e.g. "30% blue wings".
+// Empty parts (0%) are left out.
+function barSegments(pct, labels, images) {
+  return [
+    { key: 'present', pct, label: `${pct}% ${labels.present}`, image: images.miniPresent },
+    { key: 'absent', pct: 100 - pct, label: labels.absent, image: images.miniAbsent }
+  ]
+    .filter((seg) => seg.pct > 0)
+    .map((seg) => ({ ...seg, narrow: seg.pct < MIN_PCT_FOR_LABEL }));
+}
 
 // Colours every manipulation term: <span class="manip manip-k">, k = 1..4 = the value's
 // position in the `highlight` column of vignettes.csv ("|" between values, ";" between
@@ -175,10 +183,6 @@ function highlight(text, levels) {
   return coloured.replace(/&lt;(\/?)(b|i|strong|em)&gt;/gi, '<$1$2>');
 }
 
-function pluralize(noun) {
-  return /(s|x|z|ch|sh)$/.test(noun) ? noun + 'es' : noun + 's';
-}
-
 function makeBlock(vignette, type, variant) {
   const vig = vignettes.find((r) => r.vignette === vignette && r.type === type);
   if (!vig) {
@@ -193,6 +197,13 @@ function makeBlock(vignette, type, variant) {
     throw new Error(`No row in comprehension.csv for vignette=${vignette}`);
   }
   const pcts = [probs.p1, probs.p2, probs.p3, probs.p4];
+  // mean outcome frequency across the four conditions (equal n per condition),
+  // rounded to at most one decimal
+  const averagePct =
+    Math.round((pcts.reduce((a, p) => a + Number(p), 0) / pcts.length) * 10) / 10;
+  const images = vignetteImages(vignette);
+  // short labels inside the two bar parts, e.g. "lost legs" / "kept legs"
+  const labels = { present: vig.label_present, absent: vig.label_absent };
 
   // id = row order within this vignette x type x variant
   const blockStatements = statements
@@ -211,37 +222,33 @@ function makeBlock(vignette, type, variant) {
     type,
     variant,
     introduction: vig.introduction,
-    images: vignetteImages(vignette),
+    images,
     comprehension: comp,
     // answer options in random order (shuffled once, so stable across re-renders)
     comprehensionOptions: _.shuffle(
       [1, 2, 3, 4].map((k) => comp[`option_${k}`])
     ),
     probabilities: pcts.join('|'),
-    // plural of the subject noun ("mushrooms", "particles") for running text
-    subjectPlural: pluralize(comp.subject),
-    // mean outcome frequency across the four conditions (equal n per condition),
-    // rounded to at most one decimal
-    averagePct: Math.round((pcts.reduce((a, p) => a + Number(p), 0) / pcts.length) * 10) / 10,
+    averagePct,
+    // bar parts for that mean
+    overallSegments: barSegments(averagePct, labels, images),
     description: vig.description,
-    // "In nature, ..." sentence: base rates of the four conditions (equal)
-    nature: vig.nature,
-    // short outcome phrase shown after the percentage, e.g. "develop blue wings"
-    outcome: vig.outcome,
-    // short labels in front of the two icon lines, e.g. "lost legs" / "kept legs"
-    labels: { present: vig.label_present, absent: vig.label_absent },
+    // word forms for the base-rate paragraph, e.g. "Chapagite rocks" / "developed fissures"
+    // (in the experiments) / "have fissures" (in nature)
+    subjects: vig.subjects,
+    outcomePast: vig.outcome_past,
+    outcomeNature: vig.outcome_nature,
     // terms to colour in description, findings and statements: one array of
     // alternative wordings per value (index = colour - 1)
     highlightLevels: (vig.highlight || '')
       .split('|')
       .filter(Boolean)
       .map((lvl) => lvl.split(';')),
-    // table rows: manipulation label (manipulation_k column) + number of icons
-    // (out of ICONS_PER_ROW) showing the effect
+    // findings: manipulation label (manipulation_k column) + percentage + bar parts
     rows: pcts.map((p, i) => ({
       manipulation: vig[`manipulation_${i + 1}`],
       pct: p,
-      nPresent: Math.round((p / 100) * ICONS_PER_ROW)
+      segments: barSegments(Number(p), labels, images)
     })),
     // statements in random order
     statements: _.shuffle(blockStatements)
@@ -280,10 +287,10 @@ const trial = {
 
 export default {
   name: 'App',
+  components: { ResultBar },
   data() {
     return {
       trial,
-      iconsPerRow: ICONS_PER_ROW,
       // one entry per block (index = presentation order)
       ratings: trial.blocks.map((bl) =>
         Object.fromEntries(bl.statements.map((s) => [s.id, null]))
@@ -311,6 +318,10 @@ export default {
     // Text with the block's manipulation terms coloured (HTML, use with v-html)
     hl(text, block) {
       return highlight(text, block.highlightLevels);
+    },
+    // Does one of the bar's parts have its label below the bar?
+    hasNarrow(segments) {
+      return segments.some((seg) => seg.narrow);
     },
     currentRated(b) {
       const s = this.trial.blocks[b].statements[this.current[b]];
@@ -407,43 +418,6 @@ export default {
   text-align: left;
 }
 
-/* report shown as a document page: border, paper background, soft shadow.
-   Negative side margins = padding, so the content keeps the full 700px width
-   (label + 20 icons must still fit). */
-.report {
-  margin: 0 -32px;
-  padding: 20px 32px 12px;
-  background: #fff;
-  border: 1px solid #ccc;
-  border-radius: 2px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
-}
-
-.report-points {
-  margin: 12px 0 0;
-  padding-left: 1.2em;
-}
-
-.report-points li {
-  margin: 6px 0;
-}
-
-/* small section heading that introduces the findings table */
-.report-subtitle {
-  margin: 20px 0 0;
-  padding-bottom: 6px;
-  font-size: 1em;
-  text-align: left;
-  border-bottom: 1px solid #ddd;
-}
-
-.report-title {
-  text-align: left;
-  margin-top: 0;
-  padding-bottom: 8px;
-  border-bottom: 1px solid #ddd;
-}
-
 .hint {
   color: #888;
   font-size: 0.9em;
@@ -463,23 +437,19 @@ export default {
   width: auto;
 }
 
-/* findings: one block per intervention with three lines:
-   manipulation + "NN% outcome" | icons with the effect | icons without it.
-   Icons are left-aligned at a fixed size, so line length is proportional to the count.
-   --icon-size + --label-width: label + 20 icons must fit the 700px text block. */
+/* findings: one block per intervention: manipulation above a
+   horizontal bar split into effect present (left, dark) | absent (right, light).
+   Greys only, so the bars do not compete with the manipulation colours. */
 .findings {
-  --icon-size: 28px;
-  --label-width: 100px;
+  --bar-height: 28px;
+  --icon-height: 24px;
+  --icon-max-width: 31px; /* must fit a 5% part (35px of the 700px bar) */
   margin: 12px 0;
 }
 
+/* no lines between rows: the space separates them */
 .finding {
-  padding: 10px 0;
-  border-bottom: 1px solid #ddd;
-}
-
-.finding:last-child {
-  border-bottom: none;
+  padding: 4px 0;
 }
 
 .finding-head {
@@ -494,32 +464,105 @@ export default {
   white-space: nowrap;
 }
 
-/* min-height keeps an empty line (0 or 100%) from collapsing */
-.icon-line {
+.bar {
   display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  min-height: var(--icon-size);
+  height: var(--bar-height);
+  box-sizing: border-box;
+  border: 1px solid #888;
+  border-radius: 4px;
 }
 
-/* grey tag in front of each icon line, fixed width so icons line up */
-.icon-label {
-  flex: 0 0 var(--label-width);
+.bar-part {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   box-sizing: border-box;
-  margin-right: 8px;
-  padding: 2px 6px;
-  background: #eee;
-  color: #666;
-  border-radius: 3px;
-  font-size: 12px;
-  text-align: center;
+  min-width: 0;
+}
+
+/* round the outer corners inside the bar's border (4px radius - 1px border);
+   no overflow: hidden on .bar, as that would cut off the labels below it */
+.bar-part:first-child {
+  border-top-left-radius: 3px;
+  border-bottom-left-radius: 3px;
+}
+
+.bar-part:last-child {
+  border-top-right-radius: 3px;
+  border-bottom-right-radius: 3px;
+}
+
+.bar-present {
+  background: #b8b8b8;
+}
+
+.bar-absent {
+  background: #fafafa;
+}
+
+.bar-part img {
+  flex: none;
+  width: auto;
+  height: auto;
+  max-width: var(--icon-max-width);
+  max-height: var(--icon-height);
+}
+
+.bar-label {
+  color: #333;
+  font-size: 15px;
+  font-weight: bold;
+  line-height: 20px;
   white-space: nowrap;
 }
 
-.icon-line img {
-  width: var(--icon-size);
-  height: var(--icon-size);
-  object-fit: contain;
+/* narrow part: label below the bar, flush with the bar's outer edge
+   (centred, it would stick out of the report at 5%) */
+.bar-part.narrow .bar-label {
+  position: absolute;
+  top: 100%;
+  margin-top: 2px;
+}
+
+.bar-present.narrow .bar-label {
+  left: 0;
+}
+
+.bar-absent.narrow .bar-label {
+  right: 0;
+}
+
+/* if any bar in a group has a label below it, all its rows get the room for one,
+   so that the rows are evenly spaced */
+.findings.labels-below .bar {
+  margin-bottom: 22px;
+}
+
+/* starts the results by condition: bold, with extra space above */
+.results-intro {
+  margin: 36px 0 0;
+  font-weight: bold;
+}
+
+/* overall label and bar (all conditions together): purple, to set them apart from the grey
+   condition bars and from the four manipulation colours */
+.overall-label {
+  color: #5f4b8b;
+  font-weight: bold;
+}
+
+.bar-overall {
+  border-color: #7d6ba8;
+}
+
+.bar-overall .bar-present {
+  background: #b5a4dc;
+}
+
+.bar-overall .bar-absent {
+  background: #faf8fe;
 }
 
 :root {
