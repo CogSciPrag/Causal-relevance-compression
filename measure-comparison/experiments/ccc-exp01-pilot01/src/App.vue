@@ -28,11 +28,11 @@
         <img :src="block.images.present">
       </div>
       <p>
-       The following page displays the results published in their report, followed by several statements which you will rate.
+       The following page displays the results published in their report, followed by several pairs of statements. For each pair, you will choose the statement you prefer.
       </p>
     </InstructionScreen>
 
-    <Screen :key="'rating-' + b" label="rating">
+    <Screen :key="'choice-' + b" label="choice">
       <Slide>
         <h1>{{ block.vignette }}</h1>
 
@@ -63,32 +63,37 @@
           </div>
         </div>
 
-        <button v-if="!showRatings[b]" @click="revealRatings(b)">Next</button>
+        <button v-if="!showPairs[b]" @click="revealPairs(b)">Next</button>
 
         <template v-else>
           <div class="text-block">
             <p>
-              On a scale of 1 (very bad) to 7 (very good), please rate how good
-              it would be to include each of the following statements in your
-              summary of the findings of this report. You may include as many
-              statements as you like in your summary. The statements are shown one at a time.
+              Which of these two statements would you rather include in your
+              summary of the findings of this report? Please click on the statement you prefer.
             </p>
 
-            <div v-for="s in [block.statements[current[b]]]" :key="s.id" class="item">
-              <p class="statement" v-html="hl(s.statement, block)" />
-              <RatingInput
-                left="very bad"
-                right="very good"
-                :response.sync="ratings[b][s.id]"
-              />
-              <p class="hint">Statement {{ current[b] + 1 }} of {{ block.statements.length }}</p>
+            <div class="pair" role="radiogroup">
+              <div
+                v-for="side in ['left', 'right']"
+                :key="current[b] + side"
+                :class="['choice', { chosen: choices[b][current[b]] === side }]"
+                role="radio"
+                tabindex="0"
+                :aria-checked="String(choices[b][current[b]] === side)"
+                @click="choose(b, side)"
+                @keydown.enter.prevent="choose(b, side)"
+                @keydown.space.prevent="choose(b, side)"
+              >
+                <span v-html="hl(block.pairs[current[b]][side].statement, block)" />
+              </div>
             </div>
+            <p class="hint">{{ current[b] + 1 }} of {{ block.pairs.length }}</p>
           </div>
 
           <button
-            :disabled="!currentRated(b)"
-            :style="{ visibility: currentRated(b) ? 'visible' : 'hidden' }"
-            @click="nextStatement(b)"
+            :disabled="!choices[b][current[b]]"
+            :style="{ visibility: choices[b][current[b]] ? 'visible' : 'hidden' }"
+            @click="nextPair(b)"
           >Next</button>
         </template>
       </Slide>
@@ -183,6 +188,13 @@ function highlight(text, levels) {
   return coloured.replace(/&lt;(\/?)(b|i|strong|em)&gt;/gi, '<$1$2>');
 }
 
+// Every statement paired once with every other one (4 statements: 6 pairs,
+// 5 statements: 10 pairs), in random order and with random left/right position.
+function makePairs(items) {
+  const pairs = items.flatMap((x, i) => items.slice(i + 1).map((y) => _.shuffle([x, y])));
+  return _.shuffle(pairs).map(([left, right]) => ({ left, right }));
+}
+
 function makeBlock(vignette, type, variant) {
   const vig = vignettes.find((r) => r.vignette === vignette && r.type === type);
   if (!vig) {
@@ -250,8 +262,8 @@ function makeBlock(vignette, type, variant) {
       pct: p,
       segments: barSegments(Number(p), labels, images)
     })),
-    // statements in random order
-    statements: _.shuffle(blockStatements)
+    // all pairs of statements, in random order and with random sides
+    pairs: makePairs(blockStatements)
   };
 }
 
@@ -271,7 +283,7 @@ function vignetteImages(v) {
 }
 
 // One block per condition, in presentation order; block.index = position
-// (indexes the rating state)
+// (indexes the choice state)
 const blocks = sampledConditions.map((c, i) => ({
   ...makeBlock(sampledVignettes[i], c.type, c.variant),
   index: i
@@ -292,15 +304,14 @@ export default {
     return {
       trial,
       // one entry per block (index = presentation order)
-      ratings: trial.blocks.map((bl) =>
-        Object.fromEntries(bl.statements.map((s) => [s.id, null]))
-      ),
-      showRatings: trial.blocks.map(() => false),
-      // index of the statement currently shown, per block
+      // per block and pair: 'left', 'right' or null (no choice yet)
+      choices: trial.blocks.map((bl) => bl.pairs.map(() => null)),
+      showPairs: trial.blocks.map(() => false),
+      // index of the pair currently shown, per block
       current: trial.blocks.map(() => 0),
-      // per block: statement id -> ms from showing the statement to clicking "Next"
-      statementTime: trial.blocks.map(() => ({})),
-      statementStart: null,
+      // per block and pair: ms from showing the pair to clicking "Next"
+      choiceTime: trial.blocks.map(() => []),
+      pairStart: null,
       readingTime: trial.blocks.map(() => null),
       // one comprehension response per block
       compResponse: trial.blocks.map(() => null)
@@ -323,51 +334,54 @@ export default {
     hasNarrow(segments) {
       return segments.some((seg) => seg.narrow);
     },
-    currentRated(b) {
-      const s = this.trial.blocks[b].statements[this.current[b]];
-      return this.ratings[b][s.id] !== null;
+    choose(b, side) {
+      this.$set(this.choices[b], this.current[b], side);
     },
-    // Time (ms) from the start of the rating screen until "Next" revealed the ratings.
-    revealRatings(b) {
+    // Time (ms) from the start of the screen until "Next" revealed the pairs.
+    revealPairs(b) {
       this.$set(this.readingTime, b, Date.now() - this.$magpie.responseTimeStart);
-      this.$set(this.showRatings, b, true);
-      this.statementStart = Date.now();
+      this.$set(this.showPairs, b, true);
+      this.pairStart = Date.now();
     },
-    // Record the time for the current statement, then show the next one
-    // (or save the block after the last statement).
-    nextStatement(b) {
-      const statements = this.trial.blocks[b].statements;
-      const s = statements[this.current[b]];
-      this.$set(this.statementTime[b], s.id, Date.now() - this.statementStart);
-      if (this.current[b] < statements.length - 1) {
-        this.$set(this.current, b, this.current[b] + 1);
-        this.statementStart = Date.now();
+    // Record the time for the current pair, then show the next one
+    // (or save the block after the last pair).
+    nextPair(b) {
+      const i = this.current[b];
+      this.$set(this.choiceTime[b], i, Date.now() - this.pairStart);
+      if (i < this.trial.blocks[b].pairs.length - 1) {
+        this.$set(this.current, b, i + 1);
+        this.pairStart = Date.now();
       } else {
-        this.saveRatings(b);
+        this.saveChoices(b);
       }
     },
-    // One row per statement (long format). responseTime is the total time on the
-    // rating screen (reading + rating) and is identical for all rows of a block.
-    saveRatings(b) {
+    // One row per pair (long format). responseTime is the total time on the
+    // screen (reading + choosing) and is identical for all rows of a block.
+    saveChoices(b) {
       const block = this.trial.blocks[b];
-      block.statements.forEach((s, i) => {
+      block.pairs.forEach((pair, i) => {
+        const side = this.choices[b][i];
         this.$magpie.addTrialData({
-          phase: 'rating',
+          phase: 'choice',
           block: b + 1,
           vignette: block.vignette,
           type: block.type,
           variant: block.variant,
           probabilities: block.probabilities,
           position: i + 1,
-          statement_id: s.id,
-          polarity: s.polarity,
-          cells: s.cells,
-          statement: s.statement,
-          // RatingInput returns 1..7; recode to the original -3..3 scale
-          rating_raw: this.ratings[b][s.id],
-          rating: this.ratings[b][s.id] - 4,
+          left_id: pair.left.id,
+          left_polarity: pair.left.polarity,
+          left_cells: pair.left.cells,
+          left_statement: pair.left.statement,
+          right_id: pair.right.id,
+          right_polarity: pair.right.polarity,
+          right_cells: pair.right.cells,
+          right_statement: pair.right.statement,
+          chosen_side: side,
+          chosen_id: pair[side].id,
+          rejected_id: pair[side === 'left' ? 'right' : 'left'].id,
           reading_time: this.readingTime[b],
-          statement_time: this.statementTime[b][s.id]
+          choice_time: this.choiceTime[b][i]
         });
       });
       this.$magpie.nextScreen();
@@ -397,14 +411,35 @@ export default {
   text-align: left;
 }
 
-.item {
-  margin: 24px 0;
-  text-align: center;
+.pair {
+  display: flex;
+  gap: 16px;
+  margin: 24px 0 12px;
 }
 
-.statement {
+.choice {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  border: 2px solid #b8b8b8;
+  border-radius: 6px;
   font-weight: bold;
-  margin-bottom: 0;
+  text-align: center;
+  cursor: pointer;
+}
+
+.choice:hover,
+.choice:focus {
+  border-color: #666;
+  outline: none;
+}
+
+.choice.chosen {
+  border-color: #333;
+  background: #f0f0f0;
+  box-shadow: 0 0 0 1px #333;
 }
 
 .debug-info {
